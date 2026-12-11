@@ -254,6 +254,12 @@ export default {
       const h = new Headers(cors); h.set("Content-Type",r.headers.get("Content-Type")||"application/json");
       return new Response(r.body,{status:r.status,headers:h});
     }
+    const hm = url.pathname.match(/^\/hist\/(\d{4})\/(E0|SP1|I1|D1|F1)$/);
+    if (hm) {
+      const r = await fetch("https://www.football-data.co.uk/mmz4281/" + hm[1] + "/" + hm[2] + ".csv",{cf:{cacheTtl:86400,cacheEverything:true}});
+      const h = new Headers(cors); h.set("Content-Type","text/plain; charset=utf-8");
+      return new Response(r.ok ? await r.text() : "",{status:r.ok?200:r.status,headers:h});
+    }
     if (!url.pathname.startsWith("/api/")) return json({error:"chemin"},400);
     if (!env.APP_TOKEN || request.headers.get("X-Token") !== env.APP_TOKEN) return json({error:"code d’accès refusé"},401);
     if (!env.FOOT) return json({error:"stockage KV absent"},500);
