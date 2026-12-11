@@ -129,21 +129,22 @@ function evalEv(e,a,mdl){
 async function modelFor(env,code){
   let c = await kget(env,"res:"+code,null);
   if (!c || Date.now() - c.t > 6*3600e3) {
-    const ms = [], teams = {};
+    const ms = [], teams = {}; let emblem = null;
     for (const [q,sw] of [["",1],["&season=2025",0.6]]) {
       const r = await fd(env,"/competitions/"+code+"/matches?status=FINISHED"+q);
       if (!r.ok || !r.json || !r.json.matches) { if (!q) throw new Error((r.json&&r.json.message)||("football-data code "+r.status)); continue; }
+      if (r.json.competition && r.json.competition.emblem) emblem = r.json.competition.emblem;
       r.json.matches.forEach(m => {
         const ft = m.score && m.score.fullTime; if (!ft || ft.home == null || ft.away == null) return;
         ms.push({h:m.homeTeam.id,a:m.awayTeam.id,gh:ft.home,ga:ft.away,t:Date.parse(m.utcDate),sw});
-        [m.homeTeam,m.awayTeam].forEach(t => { teams[t.id] = {names:[t.name,t.shortName||t.name]}; });
+        [m.homeTeam,m.awayTeam].forEach(t => { teams[t.id] = {names:[t.name,t.shortName||t.name],crest:t.crest||null}; });
       });
     }
     if (ms.length < 20) throw new Error("pas assez de matchs terminés (" + ms.length + ")");
-    c = {t:Date.now(),ms,teams}; await kput(env,"res:"+code,c);
+    c = {t:Date.now(),ms,teams,emblem}; await kput(env,"res:"+code,c);
   }
   const now = Date.now();
-  return {M:fit(c.ms.map(m => ({h:m.h,a:m.a,gh:m.gh,ga:m.ga,w:m.sw*Math.exp(-Math.LN2*(now-m.t)/864e5/180)}))),teams:c.teams};
+  return {M:fit(c.ms.map(m => ({h:m.h,a:m.a,gh:m.gh,ga:m.ga,w:m.sw*Math.exp(-Math.LN2*(now-m.t)/864e5/180)}))),teams:c.teams,emblem:c.emblem||null};
 }
 
 /* ---------- tâches ---------- */
@@ -165,7 +166,9 @@ async function analyseLeague(env,lg){
     const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue;
     const a = analyse(e); if (!a) continue;
     const r = evalEv(e,a,mdl);
-    out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:r.pr,d:r.d});
+    let hc = null, ac = null;
+    if (mdl) { const hi = findTeam(e.home_team,mdl.teams), ai = findTeam(e.away_team,mdl.teams); hc = hi && mdl.teams[hi].crest || null; ac = ai && mdl.teams[ai].crest || null; }
+    out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:r.pr,d:r.d,hc,ac});
     if (!r.d.no) {
       const B = r.d.best, id = e.id + "|" + B.k;
       if (!journal.some(j => j.id === id)) {
@@ -175,7 +178,7 @@ async function analyseLeague(env,lg){
     }
   }
   if (added) await kput(env,"journal",journal);
-  await kput(env,"snap:"+lg[0],{t:now,name:lg[1],rem:od.rem,events:out,merr});
+  await kput(env,"snap:"+lg[0],{t:now,name:lg[1],rem:od.rem,events:out,merr,emblem:mdl&&mdl.emblem||null});
   return {events:out.length,added,merr};
 }
 async function closing(env,now,all){
