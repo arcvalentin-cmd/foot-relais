@@ -60,6 +60,10 @@ async function loadSuivi(env){
   const S = {}; (await listAll(env,"s:")).forEach(k => { if (k.metadata) S[k.name.slice(2)] = k.metadata; });
   return S;
 }
+async function loadMyBets(env){
+  const B = {}; (await listAll(env,"b:")).forEach(k => { if (k.metadata) B[k.name.slice(2)] = k.metadata; });
+  return B;
+}
 async function setCredits(env,rem){ if (rem != null && rem !== "") await kput(env,"credits",{rem:+rem,t:Date.now()}); }
 async function creditGuard(env,manual){
   const c = await kget(env,"credits",null), min = manual ? 10 : 30;
@@ -312,9 +316,19 @@ export default {
         const leagues = [];
         for (const l of LG) { const s = await kget(env,"snap:"+l[0],null); if (s) leagues.push(Object.assign({code:l[0]},s)); }
         await migrate(env);
-        return json({leagues,journalCount:(await listAll(env,"j:")).length,credits:await kget(env,"credits",null),tick:await kget(env,"lastTick",null)});
+        return json({leagues,mybets:await loadMyBets(env),journalCount:(await listAll(env,"j:")).length,credits:await kget(env,"credits",null),tick:await kget(env,"lastTick",null)});
       }
       if (p === "/api/journal") return json({journal:await loadJournal(env),suivi:await loadSuivi(env)});
+      if (p === "/api/mybets") return json(await loadMyBets(env));
+      if (p === "/api/mybet" && request.method === "POST") {
+        const b = await request.json(), id = String(b.id||""), stake = +b.stake, odds = +b.odds;
+        if (!id || !(await env.FOOT.get("j:"+id))) return json({error:"proposition inconnue"},404);
+        if (stake === 0) { await env.FOOT.delete("b:"+id); return json({removed:true}); }
+        if (!(stake > 0 && stake <= 100000) || !(odds > 1 && odds < 1000)) return json({error:"mise ou cote invalide"},400);
+        const v = {id,stake:Math.round(stake*100)/100,odds,t:Date.now()};
+        await env.FOOT.put("b:"+id,JSON.stringify(v),{metadata:v});
+        return json(v);
+      }
       if (p === "/api/entry") { const v = await kget(env,"j:"+url.searchParams.get("id"),null); return v ? json(v) : json({error:"introuvable"},404); }
       if (p === "/api/history") return json(await kget(env,"h:"+url.searchParams.get("code"),{}));
       if (p === "/api/import" && request.method === "POST") {
