@@ -272,12 +272,43 @@ async function results(env,now,force){
   }
   return n;
 }
+async function liveTask(env,now){
+  const J = await loadJournal(env);
+  const S = await loadSuivi(env);
+  const todo = J.filter(j => { const t = Date.parse(j.coup); return t <= now + 5*60e3 && t > now - 4*3600e3 && !(S[j.id] && S[j.id].res); });
+  const live = await kget(env,"live",{});
+  if (!todo.length) { if (Object.keys(live).length) await kput(env,"live",{}); return 0; }
+  const day = t => new Date(t).toISOString().slice(0,10); let n = 0, fin = 0;
+  for (const name of [...new Set(todo.map(j => j.ligue))]) {
+    const lg = LG.filter(l => l[1] === name)[0]; if (!lg) continue;
+    const mine = todo.filter(j => j.ligue === name), ts = mine.map(j => Date.parse(j.coup));
+    const r = await fd(env,"/competitions/"+lg[0]+"/matches?dateFrom="+day(Math.min(...ts)-864e5)+"&dateTo="+day(Math.max(...ts)+864e5));
+    if (!r.ok || !r.json || !r.json.matches) continue;
+    for (const j of mine) {
+      const nm = j.match.split(" - "); let best = null, bs = 0.4;
+      r.json.matches.forEach(m => {
+        if (Math.abs(Date.parse(m.utcDate) - Date.parse(j.coup)) > 36*3600e3) return;
+        const sc = Math.min(nsim(nm[0],m.homeTeam),nsim(nm[1],m.awayTeam)); if (sc > bs) { bs = sc; best = m; }
+      });
+      if (!best) continue;
+      const ft = (best.score && best.score.fullTime) || {};
+      if (best.status === "FINISHED" && ft.home != null) {
+        await putSuivi(env,j.id,Object.assign({},S[j.id],{res:{k:ft.home>ft.away?"H":(ft.home===ft.away?"D":"A"),score:ft.home+"-"+ft.away}}));
+        delete live[j.id]; fin++;
+      } else if (best.status === "IN_PLAY" || best.status === "PAUSED") {
+        live[j.id] = {st:best.status,h:ft.home==null?null:ft.home,a:ft.away==null?null:ft.away,min:best.minute||null,t:now}; n++;
+      } else delete live[j.id];
+    }
+  }
+  await kput(env,"live",live); return {live:n,finished:fin};
+}
 async function tick(env){
   const now = Date.now(), day = new Date(now).toISOString().slice(0,10);
   let q = await kget(env,"queue",{day:"",todo:[]});
   if (new Date(now).getUTCHours() >= 6 && q.day !== day) q = {day,todo:LG.map(l => l[0])};
   const log = {t:now};
   try { log.closed = await closing(env,now,false); } catch(e) { log.errClose = String(e.message||e); }
+  try { log.live = await liveTask(env,now); } catch(e) { log.errLive = String(e.message||e); }
   try { log.results = await results(env,now,false); } catch(e) { log.errRes = String(e.message||e); }
   if (q.todo.length) {
     const code = q.todo.shift();
@@ -316,9 +347,9 @@ export default {
         const leagues = [];
         for (const l of LG) { const s = await kget(env,"snap:"+l[0],null); if (s) leagues.push(Object.assign({code:l[0]},s)); }
         await migrate(env);
-        return json({leagues,mybets:await loadMyBets(env),journalCount:(await listAll(env,"j:")).length,credits:await kget(env,"credits",null),tick:await kget(env,"lastTick",null)});
+        return json({leagues,mybets:await loadMyBets(env),live:await kget(env,"live",{}),journalCount:(await listAll(env,"j:")).length,credits:await kget(env,"credits",null),tick:await kget(env,"lastTick",null)});
       }
-      if (p === "/api/journal") return json({journal:await loadJournal(env),suivi:await loadSuivi(env)});
+      if (p === "/api/journal") return json({journal:await loadJournal(env),suivi:await loadSuivi(env),live:await kget(env,"live",{})});
       if (p === "/api/mybets") return json(await loadMyBets(env));
       if (p === "/api/mybet" && request.method === "POST") {
         const b = await request.json(), id = String(b.id||""), stake = +b.stake, odds = +b.odds;
@@ -344,6 +375,7 @@ export default {
           if (!lg) return json({error:"compétition inconnue"},400);
           return json(await analyseLeague(env,lg,true));
         }
+        if (task === "live") return json({live:await liveTask(env,now)});
         if (task === "close") return json({closed:await closing(env,now,true)});
         if (task === "results") return json({results:await results(env,now,true)});
       }
