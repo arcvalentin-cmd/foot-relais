@@ -128,7 +128,7 @@ function evalEv(e,a,mdl){
 }
 async function modelFor(env,code){
   let c = await kget(env,"res:"+code,null);
-  if (!c || Date.now() - c.t > 6*3600e3) {
+  if (!c || c.emblem === undefined || Date.now() - c.t > 6*3600e3) {
     const ms = [], teams = {}; let emblem = null;
     for (const [q,sw] of [["",1],["&season=2025",0.6]]) {
       const r = await fd(env,"/competitions/"+code+"/matches?status=FINISHED"+q);
@@ -150,7 +150,7 @@ async function modelFor(env,code){
 /* ---------- tâches ---------- */
 async function analyseLeague(env,lg){
   const prev = await kget(env,"snap:"+lg[0],null);
-  if (prev && Date.now() - prev.t < MIN_GAP) return {skipped:true};
+  if (prev && prev.emblem !== undefined && Date.now() - prev.t < MIN_GAP) return {skipped:true};
   const now = Date.now(), lim = now + HORIZON;
   const ev = await getJSON(OD+"/sports/"+lg[2]+"/events?apiKey="+env.ODDS_KEY);
   if (!ev.ok || !Array.isArray(ev.json)) throw new Error("événements : " + ((ev.json&&ev.json.message)||ev.status));
