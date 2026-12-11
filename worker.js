@@ -25,6 +25,47 @@ async function fd(env,path){
   return getJSON("https://api.football-data.org/v4" + path,{"X-Auth-Token":env.FD_KEY});
 }
 
+/* ---------- journal en écriture seule : une clé par pari (j:<id>), jamais réécrite ---------- */
+const META_FIELDS = ["id","t","ligue","match","coup","pari","cote","bookmaker","cote_maj","p_modele","p_finale","p_implicite","value","confiance","modele","auto"];
+function compact(j){
+  const m = {}; META_FIELDS.forEach(k => { if (j[k] !== undefined) m[k] = j[k]; });
+  if (JSON.stringify(m).length > 950) m.match = String(m.match).slice(0,40);
+  return m;
+}
+async function listAll(env,prefix){
+  const out = []; let cursor;
+  do { const r = await env.FOOT.list({prefix,cursor}); out.push(...r.keys); cursor = r.list_complete ? undefined : r.cursor; } while (cursor);
+  return out;
+}
+async function addEntry(env,j){
+  const key = "j:" + j.id;
+  if (await env.FOOT.get(key)) return false;
+  await env.FOOT.put(key,JSON.stringify(j),{metadata:compact(j)});
+  return true;
+}
+async function putSuivi(env,id,v){ await env.FOOT.put("s:"+id,JSON.stringify(v),{metadata:v}); }
+async function migrate(env){
+  if (await env.FOOT.get("migrated")) return;
+  const J = await kget(env,"journal",[]), S = await kget(env,"suivi",{});
+  let ops = 0;
+  for (const j of J) { if (!j || !j.id) continue; if (ops >= 60) return; await addEntry(env,j); ops++; }
+  for (const id of Object.keys(S)) { if (ops >= 60) return; if (!(await env.FOOT.get("s:"+id))) await putSuivi(env,id,S[id]); ops++; }
+  await env.FOOT.put("migrated","1");
+}
+async function loadJournal(env){
+  await migrate(env);
+  return (await listAll(env,"j:")).map(k => k.metadata).filter(Boolean).sort((a,b) => a.t - b.t);
+}
+async function loadSuivi(env){
+  const S = {}; (await listAll(env,"s:")).forEach(k => { if (k.metadata) S[k.name.slice(2)] = k.metadata; });
+  return S;
+}
+async function setCredits(env,rem){ if (rem != null && rem !== "") await kput(env,"credits",{rem:+rem,t:Date.now()}); }
+async function creditGuard(env,manual){
+  const c = await kget(env,"credits",null), min = manual ? 10 : 30;
+  if (c && c.rem != null && c.rem < min) throw new Error("crédits The Odds API presque épuisés (" + c.rem + " restants)");
+}
+
 /* ---------- cotes ---------- */
 function analyse(e){
   const books = [];
@@ -145,9 +186,10 @@ async function modelFor(env,code){
 }
 
 /* ---------- tâches ---------- */
-async function analyseLeague(env,lg){
+async function analyseLeague(env,lg,manual){
   const prev = await kget(env,"snap:"+lg[0],null);
   if (prev && prev.emblem !== undefined && Date.now() - prev.t < MIN_GAP) return {skipped:true};
+  await creditGuard(env,manual);
   const now = Date.now(), lim = now + HORIZON;
   const ev = await getJSON(OD+"/sports/"+lg[2]+"/events?apiKey="+env.ODDS_KEY);
   if (!ev.ok || !Array.isArray(ev.json)) throw new Error("événements : " + ((ev.json&&ev.json.message)||ev.status));
@@ -158,7 +200,7 @@ async function analyseLeague(env,lg){
   if (!od.ok || !Array.isArray(od.json)) throw new Error("cotes : " + ((od.json&&od.json.message)||od.status));
   let mdl = null, merr = null;
   try { mdl = await modelFor(env,lg[0]); } catch(e) { merr = String(e.message||e); }
-  const journal = await kget(env,"journal",[]); let added = 0; const out = [];
+  let added = 0; const out = [], hist = await kget(env,"h:"+lg[0],{});
   for (const e of od.json) {
     const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue;
     const a = analyse(e); if (!a) continue;
@@ -166,41 +208,45 @@ async function analyseLeague(env,lg){
     let hc = null, ac = null;
     if (mdl) { const hi = findTeam(e.home_team,mdl.teams), ai = findTeam(e.away_team,mdl.teams); hc = hi && mdl.teams[hi].crest || null; ac = ai && mdl.teams[ai].crest || null; }
     out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:r.pr,d:r.d,hc,ac});
+    const hh = hist[e.id] = hist[e.id] || {c:e.commence_time,h:[]};
+    const pin = a.books.filter(b => b.key === "pinnacle")[0];
+    hh.h.push({t:now,p:pin?pin.p:null,b:{H:a.best.H.price,D:a.best.D.price,A:a.best.A.price}}); if (hh.h.length > 60) hh.h.shift();
     if (!r.d.no) {
       const B = r.d.best, id = e.id + "|" + B.k;
-      if (!journal.some(j => j.id === id)) {
-        journal.push({id,t:now,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[B.k],cote:B.o,bookmaker:B.bk,cote_maj:B.upd,p_modele:B.pm,p_finale:B.pf,p_implicite:B.imp,value:B.vf,confiance:r.d.conf,modele:"v2.0-strict",auto:true});
-        added++;
-      }
+      const entry = {id,t:now,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[B.k],cote:B.o,bookmaker:B.bk,cote_maj:B.upd,p_modele:B.pm,p_finale:B.pf,p_implicite:B.imp,value:B.vf,confiance:r.d.conf,modele:"v2.0-strict",auto:true,
+        odds:a.books.map(b => ({bk:b.name,key:b.key,o:b.o,u:b.upd}))};
+      if (await addEntry(env,entry)) added++;
     }
   }
-  if (added) await kput(env,"journal",journal);
+  Object.keys(hist).forEach(id => { if (Date.parse(hist[id].c) < now - 2*864e5) delete hist[id]; });
+  await kput(env,"h:"+lg[0],hist); await setCredits(env,od.rem);
   await kput(env,"snap:"+lg[0],{t:now,name:lg[1],rem:od.rem,events:out,merr,emblem:mdl&&mdl.emblem||null});
   return {events:out.length,added,merr};
 }
 async function closing(env,now,all){
-  const J = await kget(env,"journal",[]); if (!J.length) return 0;
+  const J = await loadJournal(env); if (!J.length) return 0;
   const due = J.filter(j => { const t = Date.parse(j.coup); return t > now && (all || t <= now + 20*60e3); });
   if (!due.length) return 0;
-  const S = await kget(env,"suivi",{}); let n = 0;
+  const S = await loadSuivi(env); let n = 0;
   for (const name of [...new Set(due.map(j => j.ligue))]) {
     const lg = LG.filter(l => l[1] === name)[0]; if (!lg) continue;
     const od = await getJSON(OD+"/sports/"+lg[2]+"/odds/?bookmakers=pinnacle&markets=h2h&oddsFormat=decimal&apiKey="+env.ODDS_KEY);
     if (!Array.isArray(od.json)) continue;
+    await setCredits(env,od.rem);
     for (const j of due.filter(x => x.ligue === name)) {
       const e = od.json.filter(x => x.id === j.id.split("|")[0])[0]; if (!e) continue;
       const b = e.bookmakers[0], m = b && b.markets.filter(x => x.key === "h2h")[0]; if (!m) continue;
       const o = {}; m.outcomes.forEach(x => { if (x.name === e.home_team) o.H = x.price; else if (x.name === e.away_team) o.A = x.price; else o.D = x.price; });
       if (!o.H || !o.D || !o.A) continue;
-      const s = 1/o.H + 1/o.D + 1/o.A;
-      S[j.id] = Object.assign({},S[j.id],{close:{t:now,o,p:{H:1/o.H/s,D:1/o.D/s,A:1/o.A/s}}}); n++;
+      const sm = 1/o.H + 1/o.D + 1/o.A;
+      await putSuivi(env,j.id,Object.assign({},S[j.id],{close:{t:now,o,p:{H:1/o.H/sm,D:1/o.D/sm,A:1/o.A/sm}}})); n++;
     }
   }
-  await kput(env,"suivi",S); return n;
+  return n;
 }
 async function results(env,now,force){
   if (!force && now - await kget(env,"lastres",0) < 3600e3) return 0;
-  const J = await kget(env,"journal",[]), S = await kget(env,"suivi",{});
+  const J = await loadJournal(env), S = await loadSuivi(env);
   const pend = J.filter(j => !(S[j.id] && S[j.id].res) && Date.parse(j.coup) + 3*3600e3 < now);
   if (!pend.length) return 0;
   await kput(env,"lastres",now);
@@ -217,10 +263,10 @@ async function results(env,now,force){
         const s = Math.min(nsim(nm[0],m.homeTeam),nsim(nm[1],m.awayTeam)); if (s > bs) { bs = s; best = m; }
       });
       const ft = best && best.score && best.score.fullTime; if (!ft || ft.home == null) continue;
-      S[j.id] = Object.assign({},S[j.id],{res:{k:ft.home>ft.away?"H":(ft.home===ft.away?"D":"A"),score:ft.home+"-"+ft.away}}); n++;
+      await putSuivi(env,j.id,Object.assign({},S[j.id],{res:{k:ft.home>ft.away?"H":(ft.home===ft.away?"D":"A"),score:ft.home+"-"+ft.away}})); n++;
     }
   }
-  await kput(env,"suivi",S); return n;
+  return n;
 }
 async function tick(env){
   const now = Date.now(), day = new Date(now).toISOString().slice(0,10);
@@ -265,16 +311,16 @@ export default {
       if (p === "/api/snapshot") {
         const leagues = [];
         for (const l of LG) { const s = await kget(env,"snap:"+l[0],null); if (s) leagues.push(Object.assign({code:l[0]},s)); }
-        const J = await kget(env,"journal",[]);
-        return json({leagues,journalCount:J.length,tick:await kget(env,"lastTick",null)});
+        await migrate(env);
+        return json({leagues,journalCount:(await listAll(env,"j:")).length,credits:await kget(env,"credits",null),tick:await kget(env,"lastTick",null)});
       }
-      if (p === "/api/journal") return json({journal:await kget(env,"journal",[]),suivi:await kget(env,"suivi",{})});
+      if (p === "/api/journal") return json({journal:await loadJournal(env),suivi:await loadSuivi(env)});
+      if (p === "/api/entry") { const v = await kget(env,"j:"+url.searchParams.get("id"),null); return v ? json(v) : json({error:"introuvable"},404); }
+      if (p === "/api/history") return json(await kget(env,"h:"+url.searchParams.get("code"),{}));
       if (p === "/api/import" && request.method === "POST") {
-        const b = await request.json(), J = await kget(env,"journal",[]), S = await kget(env,"suivi",{});
-        const ids = new Set(J.map(j => j.id)); let n = 0;
-        (b.journal||[]).forEach(j => { if (j && j.id && !ids.has(j.id)) { J.push(j); n++; } });
-        Object.keys(b.suivi||{}).forEach(k => { if (!S[k]) S[k] = b.suivi[k]; });
-        await kput(env,"journal",J); await kput(env,"suivi",S);
+        const b = await request.json(); let n = 0;
+        for (const j of (b.journal||[])) { if (j && j.id && await addEntry(env,j)) n++; }
+        for (const id of Object.keys(b.suivi||{})) { if (!(await env.FOOT.get("s:"+id))) await putSuivi(env,id,b.suivi[id]); }
         return json({imported:n});
       }
       if (p === "/api/run" && request.method === "POST") {
@@ -282,7 +328,7 @@ export default {
         if (task === "analyse") {
           const lg = LG.filter(l => l[0] === url.searchParams.get("code"))[0];
           if (!lg) return json({error:"compétition inconnue"},400);
-          return json(await analyseLeague(env,lg));
+          return json(await analyseLeague(env,lg,true));
         }
         if (task === "close") return json({closed:await closing(env,now,true)});
         if (task === "results") return json({results:await results(env,now,true)});
