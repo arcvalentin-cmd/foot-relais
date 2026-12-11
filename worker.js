@@ -99,23 +99,20 @@ function predict(M,h,a){
   return {H:P.H/tot,D:P.D/tot,A:P.A/tot,o25:o25/tot,bt:bt/tot,l,u,ah:M.att[hi],dh:M.def[hi],aa:M.att[ai],da:M.def[ai],n:Math.min(M.cnt[hi],M.cnt[ai])};
 }
 function decide(a,pr){
-  if (!pr) return {no:"Modèle indisponible pour ce match (équipe non reconnue ou sans données)."};
+  if (a.refName !== "Pinnacle") return {no:"Pas de cote Pinnacle de référence pour ce match."};
   const ref = a.cons; let best = null;
-  const tv = (Math.abs(pr.H-ref.H)+Math.abs(pr.D-ref.D)+Math.abs(pr.A-ref.A))/2;
+  const tv = pr ? (Math.abs(pr.H-ref.H)+Math.abs(pr.D-ref.D)+Math.abs(pr.A-ref.A))/2 : null;
   ["H","D","A"].forEach(k => {
     if (ref[k] < 0.2) return;
-    const o = a.best[k].price, pf = W_MODEL*pr[k] + (1-W_MODEL)*ref[k];
-    const r = {k,o,pm:pr[k],pf,imp:1/o,vm:pr[k]*o-1,vf:pf*o-1,bk:a.best[k].name,upd:a.best[k].upd};
+    const o = a.best[k].price;
+    const r = {k,o,pm:pr?pr[k]:null,pf:ref[k],imp:1/o,vm:pr?pr[k]*o-1:null,vf:ref[k]*o-1,bk:a.best[k].name,upd:a.best[k].upd};
     if (!best || r.vf > best.vf) best = r;
   });
   if (!best) return {no:"Aucune issue n’a plus de 20 % de probabilité selon le marché."};
-  const conf = Math.round(100*Math.min(1,pr.n/20)*(1-Math.min(1,tv/0.25))*Math.min(1,a.play.length/3));
+  const conf = Math.round(100*Math.min(1,a.play.length/3)*Math.min(1,Math.max(0,best.vf)/0.05));
   const res = {best,tv,conf};
-  if (pr.n < 8) res.no = "Échantillon trop petit (" + pr.n + " matchs pour l’équipe la moins jouée).";
-  else if (tv > 0.10) res.no = "Le modèle s’écarte trop du marché (" + pct(tv) + " d’écart) : il ignore sans doute une information (blessures, compositions).";
-  else if (best.vf < 0.02) res.no = "Aucune issue n’offre assez de value (la meilleure : " + LAB[best.k] + ", " + (best.vf>0?"+":"") + f(best.vf*100,1) + " %).";
+  if (best.vf < 0.02) res.no = "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : " + LAB[best.k] + ", " + (best.vf>0?"+":"") + f(best.vf*100,1) + " %).";
   else if (best.o < 1.3 || best.o > 8) res.no = "Cote hors de la zone analysée (1,30 à 8).";
-  else if (conf < 40) res.no = "Indice de confiance trop faible (" + conf + "/100).";
   return res;
 }
 function evalEv(e,a,mdl){
@@ -172,7 +169,7 @@ async function analyseLeague(env,lg){
     if (!r.d.no) {
       const B = r.d.best, id = e.id + "|" + B.k;
       if (!journal.some(j => j.id === id)) {
-        journal.push({id,t:now,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[B.k],cote:B.o,bookmaker:B.bk,cote_maj:B.upd,p_modele:B.pm,p_finale:B.pf,p_implicite:B.imp,value:B.vf,confiance:r.d.conf,modele:"v1.1",auto:true});
+        journal.push({id,t:now,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[B.k],cote:B.o,bookmaker:B.bk,cote_maj:B.upd,p_modele:B.pm,p_finale:B.pf,p_implicite:B.imp,value:B.vf,confiance:r.d.conf,modele:"v2.0-strict",auto:true});
         added++;
       }
     }
