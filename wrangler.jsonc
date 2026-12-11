@@ -1,5 +1,7 @@
 {
   "name": "foot-relais",
   "main": "worker.js",
-  "compatibility_date": "2026-12-01"
+  "compatibility_date": "2026-12-01",
+  "kv_namespaces": [{ "binding": "FOOT" }],
+  "triggers": { "crons": ["*/15 * * * *"] }
 }

@@ -1,29 +1,288 @@
+// Relais + analyste automatique (Cloudflare Worker)
 const ORIGIN = "https://arcvalentin-cmd.github.io";
+const LG = [["FL1","Ligue 1","soccer_france_ligue_one"],["PL","Premier League","soccer_epl"],["PD","Liga","soccer_spain_la_liga"],["SA","Serie A","soccer_italy_serie_a"],["BL1","Bundesliga","soccer_germany_bundesliga"],["CL","Ligue des champions","soccer_uefa_champs_league"]];
+const FR = ["betclic_fr","winamax_fr","unibet_fr","netbet_fr","pmu_fr"];
+const BK = "pinnacle," + FR.join(",");
+const OD = "https://api.the-odds-api.com/v4";
+const W_MODEL = 0.3, HORIZON = 72*3600e3, MIN_GAP = 25*60e3;
+const LAB = {H:"Domicile",D:"Nul",A:"Extérieur"}, KEY = {"Domicile":"H","Nul":"D","Extérieur":"A"};
+const f = (n,d) => n.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct = x => f(x*100,0) + " %";
 
-export default {
-  async fetch(request, env) {
-    const cors = {
-      "Access-Control-Allow-Origin": ORIGIN,
-      "Access-Control-Allow-Headers": "X-Auth-Token",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
-      "Vary": "Origin"
-    };
-    if (request.method === "OPTIONS") {
-      return new Response(null, { headers: cors });
-    }
-    if (request.method !== "GET" || request.headers.get("Origin") !== ORIGIN) {
-      return new Response("Interdit", { status: 403, headers: cors });
-    }
-    const url = new URL(request.url);
-    if (!url.pathname.startsWith("/v4/")) {
-      return new Response("Chemin non autorisé", { status: 400, headers: cors });
-    }
-    const key = env.FD_KEY || request.headers.get("X-Auth-Token") || "";
-    const r = await fetch("https://api.football-data.org" + url.pathname + url.search, {
-      headers: { "X-Auth-Token": key }
+/* ---------- utilitaires ---------- */
+async function kget(env,k,def){ const v = await env.FOOT.get(k,"json"); return v == null ? def : v; }
+async function kput(env,k,v){ await env.FOOT.put(k,JSON.stringify(v)); }
+async function getJSON(url,headers){
+  const r = await fetch(url,{headers:headers||{}});
+  let j = null; try { j = await r.json(); } catch(e) {}
+  return {ok:r.ok,status:r.status,json:j,rem:r.headers.get("x-requests-remaining")};
+}
+let lastFD = 0;
+async function fd(env,path){
+  const w = lastFD + 6500 - Date.now();
+  if (w > 0) await new Promise(r => setTimeout(r,w));
+  lastFD = Date.now();
+  return getJSON("https://api.football-data.org/v4" + path,{"X-Auth-Token":env.FD_KEY});
+}
+
+/* ---------- cotes ---------- */
+function analyse(e){
+  const books = [];
+  (e.bookmakers||[]).forEach(b => {
+    const m = (b.markets||[]).filter(x => x.key === "h2h")[0];
+    if (!m) return;
+    const o = {H:null,D:null,A:null};
+    m.outcomes.forEach(x => {
+      if (x.name === e.home_team) o.H = x.price;
+      else if (x.name === e.away_team) o.A = x.price;
+      else if (x.name === "Draw") o.D = x.price;
     });
-    const h = new Headers(cors);
-    h.set("Content-Type", r.headers.get("Content-Type") || "application/json");
-    return new Response(r.body, { status: r.status, headers: h });
+    if (!o.H || !o.D || !o.A) return;
+    const r = {H:1/o.H,D:1/o.D,A:1/o.A}, s = r.H + r.D + r.A;
+    books.push({key:b.key,name:b.title,upd:m.last_update||b.last_update,o,p:{H:r.H/s,D:r.D/s,A:r.A/s}});
+  });
+  const play = books.filter(b => FR.indexOf(b.key) > -1);
+  if (!play.length) return null;
+  const ref = books.filter(b => b.key === "pinnacle")[0];
+  const res = {books,play,cons:{},best:{},refName:ref?"Pinnacle":"moyenne FR"};
+  ["H","D","A"].forEach(k => {
+    let bb = null, sum = 0;
+    play.forEach(b => { sum += b.p[k]; if (!bb || b.o[k] > bb.o[k]) bb = b; });
+    res.cons[k] = ref ? ref.p[k] : sum / play.length;
+    res.best[k] = {price:bb.o[k],name:bb.name,upd:bb.upd};
+  });
+  return res;
+}
+
+/* ---------- noms d'équipes ---------- */
+const STOP = new Set("fc ac as sc rc aj ogc afc cf us ss sco osc de le la club racing stade olympique real sv fsv vfb vfl tsg rb ssc calcio fk".split(" "));
+function toks(s){ return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w => w && !STOP.has(w) && !/^\d+$/.test(w)); }
+function pm(x,y){ return x.slice(0,4) === y.slice(0,4) && Math.min(x.length,y.length) >= 4 || x === y; }
+function sim(a,b){ let m = 0; a.forEach(x => { if (b.some(y => pm(x,y))) m++; }); return m ? m/(a.length+b.length-m) : 0; }
+function nsim(name,t){ const a = toks(name); return Math.max(sim(a,toks(t.name||"")),sim(a,toks(t.shortName||""))); }
+function findTeam(name,teams){
+  const t = toks(name); let best = null, bs = 0.2;
+  Object.keys(teams).forEach(id => teams[id].names.forEach(n => { const s = sim(t,toks(n)); if (s > bs) { bs = s; best = id; } }));
+  return best;
+}
+
+/* ---------- modèle ---------- */
+function fit(ms){
+  const id = {}, cnt = []; let n = 0, i;
+  ms.forEach(m => { [m.h,m.a].forEach(t => { if (!(t in id)) { id[t] = n++; cnt.push(0); } }); cnt[id[m.h]]++; cnt[id[m.a]]++; });
+  const att = [], def = []; for (i = 0; i < n; i++) { att.push(1); def.push(1); }
+  let W = 0, GH = 0, GA = 0; ms.forEach(m => { W += m.w; GH += m.w*m.gh; GA += m.w*m.ga; });
+  const g = GA/W, ha = GH/GA, K = 3;
+  for (let it = 0; it < 25; it++) {
+    const gf = [], ex = [], gc = [], ed = []; let ma = 0;
+    for (i = 0; i < n; i++) { gf.push(0); ex.push(0); gc.push(0); ed.push(0); }
+    ms.forEach(m => { const h = id[m.h], a = id[m.a]; gf[h] += m.w*m.gh; ex[h] += m.w*g*def[a]*ha; gf[a] += m.w*m.ga; ex[a] += m.w*g*def[h]; });
+    for (i = 0; i < n; i++) { att[i] = (gf[i]+K*g)/(ex[i]+K*g); ma += att[i]; }
+    ma /= n; for (i = 0; i < n; i++) att[i] /= ma;
+    ms.forEach(m => { const h = id[m.h], a = id[m.a]; gc[a] += m.w*m.gh; ed[a] += m.w*g*att[h]*ha; gc[h] += m.w*m.ga; ed[h] += m.w*g*att[a]; });
+    for (i = 0; i < n; i++) def[i] = (gc[i]+K*g)/(ed[i]+K*g);
   }
+  return {id,att,def,g,ha,cnt};
+}
+function pois(l,k){ let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l/i; return p; }
+function predict(M,h,a){
+  const hi = M.id[h], ai = M.id[a];
+  if (hi === undefined || ai === undefined) return null;
+  const l = M.g*M.att[hi]*M.def[ai]*M.ha, u = M.g*M.att[ai]*M.def[hi], rho = -0.06;
+  const P = {H:0,D:0,A:0}; let o25 = 0, bt = 0, tot = 0;
+  for (let x = 0; x <= 9; x++) for (let y = 0; y <= 9; y++) {
+    let p = pois(l,x)*pois(u,y);
+    if (x===0&&y===0) p *= 1-l*u*rho; else if (x===0&&y===1) p *= 1+l*rho; else if (x===1&&y===0) p *= 1+u*rho; else if (x===1&&y===1) p *= 1-rho;
+    tot += p; if (x>y) P.H += p; else if (x===y) P.D += p; else P.A += p;
+    if (x+y >= 3) o25 += p; if (x>0 && y>0) bt += p;
+  }
+  return {H:P.H/tot,D:P.D/tot,A:P.A/tot,o25:o25/tot,bt:bt/tot,l,u,ah:M.att[hi],dh:M.def[hi],aa:M.att[ai],da:M.def[ai],n:Math.min(M.cnt[hi],M.cnt[ai])};
+}
+function decide(a,pr){
+  if (!pr) return {no:"Modèle indisponible pour ce match (équipe non reconnue ou sans données)."};
+  const ref = a.cons; let best = null;
+  const tv = (Math.abs(pr.H-ref.H)+Math.abs(pr.D-ref.D)+Math.abs(pr.A-ref.A))/2;
+  ["H","D","A"].forEach(k => {
+    if (ref[k] < 0.2) return;
+    const o = a.best[k].price, pf = W_MODEL*pr[k] + (1-W_MODEL)*ref[k];
+    const r = {k,o,pm:pr[k],pf,imp:1/o,vm:pr[k]*o-1,vf:pf*o-1,bk:a.best[k].name,upd:a.best[k].upd};
+    if (!best || r.vf > best.vf) best = r;
+  });
+  if (!best) return {no:"Aucune issue n’a plus de 20 % de probabilité selon le marché."};
+  const conf = Math.round(100*Math.min(1,pr.n/20)*(1-Math.min(1,tv/0.25))*Math.min(1,a.play.length/3));
+  const res = {best,tv,conf};
+  if (pr.n < 8) res.no = "Échantillon trop petit (" + pr.n + " matchs pour l’équipe la moins jouée).";
+  else if (tv > 0.10) res.no = "Le modèle s’écarte trop du marché (" + pct(tv) + " d’écart) : il ignore sans doute une information (blessures, compositions).";
+  else if (best.vf < 0.02) res.no = "Aucune issue n’offre assez de value (la meilleure : " + LAB[best.k] + ", " + (best.vf>0?"+":"") + f(best.vf*100,1) + " %).";
+  else if (best.o < 1.3 || best.o > 8) res.no = "Cote hors de la zone analysée (1,30 à 8).";
+  else if (conf < 40) res.no = "Indice de confiance trop faible (" + conf + "/100).";
+  return res;
+}
+function evalEv(e,a,mdl){
+  let pr = null;
+  if (mdl) {
+    const hid = findTeam(e.home_team,mdl.teams), aid = findTeam(e.away_team,mdl.teams);
+    if (hid && aid && hid !== aid) pr = predict(mdl.M,+hid,+aid);
+  }
+  return {pr,d:decide(a,pr)};
+}
+async function modelFor(env,code){
+  let c = await kget(env,"res:"+code,null);
+  if (!c || Date.now() - c.t > 6*3600e3) {
+    const ms = [], teams = {};
+    for (const [q,sw] of [["",1],["&season=2025",0.6]]) {
+      const r = await fd(env,"/competitions/"+code+"/matches?status=FINISHED"+q);
+      if (!r.ok || !r.json || !r.json.matches) { if (!q) throw new Error((r.json&&r.json.message)||("football-data code "+r.status)); continue; }
+      r.json.matches.forEach(m => {
+        const ft = m.score && m.score.fullTime; if (!ft || ft.home == null || ft.away == null) return;
+        ms.push({h:m.homeTeam.id,a:m.awayTeam.id,gh:ft.home,ga:ft.away,t:Date.parse(m.utcDate),sw});
+        [m.homeTeam,m.awayTeam].forEach(t => { teams[t.id] = {names:[t.name,t.shortName||t.name]}; });
+      });
+    }
+    if (ms.length < 20) throw new Error("pas assez de matchs terminés (" + ms.length + ")");
+    c = {t:Date.now(),ms,teams}; await kput(env,"res:"+code,c);
+  }
+  const now = Date.now();
+  return {M:fit(c.ms.map(m => ({h:m.h,a:m.a,gh:m.gh,ga:m.ga,w:m.sw*Math.exp(-Math.LN2*(now-m.t)/864e5/180)}))),teams:c.teams};
+}
+
+/* ---------- tâches ---------- */
+async function analyseLeague(env,lg){
+  const prev = await kget(env,"snap:"+lg[0],null);
+  if (prev && Date.now() - prev.t < MIN_GAP) return {skipped:true};
+  const now = Date.now(), lim = now + HORIZON;
+  const ev = await getJSON(OD+"/sports/"+lg[2]+"/events?apiKey="+env.ODDS_KEY);
+  if (!ev.ok || !Array.isArray(ev.json)) throw new Error("événements : " + ((ev.json&&ev.json.message)||ev.status));
+  if (!ev.json.some(e => { const t = Date.parse(e.commence_time); return t > now && t < lim; })) {
+    await kput(env,"snap:"+lg[0],{t:now,name:lg[1],events:[],rem:null}); return {events:0};
+  }
+  const od = await getJSON(OD+"/sports/"+lg[2]+"/odds/?bookmakers="+BK+"&markets=h2h&oddsFormat=decimal&apiKey="+env.ODDS_KEY);
+  if (!od.ok || !Array.isArray(od.json)) throw new Error("cotes : " + ((od.json&&od.json.message)||od.status));
+  let mdl = null, merr = null;
+  try { mdl = await modelFor(env,lg[0]); } catch(e) { merr = String(e.message||e); }
+  const journal = await kget(env,"journal",[]); let added = 0; const out = [];
+  for (const e of od.json) {
+    const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue;
+    const a = analyse(e); if (!a) continue;
+    const r = evalEv(e,a,mdl);
+    out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:r.pr,d:r.d});
+    if (!r.d.no) {
+      const B = r.d.best, id = e.id + "|" + B.k;
+      if (!journal.some(j => j.id === id)) {
+        journal.push({id,t:now,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[B.k],cote:B.o,bookmaker:B.bk,cote_maj:B.upd,p_modele:B.pm,p_finale:B.pf,p_implicite:B.imp,value:B.vf,confiance:r.d.conf,modele:"v1.1",auto:true});
+        added++;
+      }
+    }
+  }
+  if (added) await kput(env,"journal",journal);
+  await kput(env,"snap:"+lg[0],{t:now,name:lg[1],rem:od.rem,events:out,merr});
+  return {events:out.length,added,merr};
+}
+async function closing(env,now,all){
+  const J = await kget(env,"journal",[]); if (!J.length) return 0;
+  const due = J.filter(j => { const t = Date.parse(j.coup); return t > now && (all || t <= now + 20*60e3); });
+  if (!due.length) return 0;
+  const S = await kget(env,"suivi",{}); let n = 0;
+  for (const name of [...new Set(due.map(j => j.ligue))]) {
+    const lg = LG.filter(l => l[1] === name)[0]; if (!lg) continue;
+    const od = await getJSON(OD+"/sports/"+lg[2]+"/odds/?bookmakers=pinnacle&markets=h2h&oddsFormat=decimal&apiKey="+env.ODDS_KEY);
+    if (!Array.isArray(od.json)) continue;
+    for (const j of due.filter(x => x.ligue === name)) {
+      const e = od.json.filter(x => x.id === j.id.split("|")[0])[0]; if (!e) continue;
+      const b = e.bookmakers[0], m = b && b.markets.filter(x => x.key === "h2h")[0]; if (!m) continue;
+      const o = {}; m.outcomes.forEach(x => { if (x.name === e.home_team) o.H = x.price; else if (x.name === e.away_team) o.A = x.price; else o.D = x.price; });
+      if (!o.H || !o.D || !o.A) continue;
+      const s = 1/o.H + 1/o.D + 1/o.A;
+      S[j.id] = Object.assign({},S[j.id],{close:{t:now,o,p:{H:1/o.H/s,D:1/o.D/s,A:1/o.A/s}}}); n++;
+    }
+  }
+  await kput(env,"suivi",S); return n;
+}
+async function results(env,now,force){
+  if (!force && now - await kget(env,"lastres",0) < 3600e3) return 0;
+  const J = await kget(env,"journal",[]), S = await kget(env,"suivi",{});
+  const pend = J.filter(j => !(S[j.id] && S[j.id].res) && Date.parse(j.coup) + 3*3600e3 < now);
+  if (!pend.length) return 0;
+  await kput(env,"lastres",now);
+  const day = t => new Date(t).toISOString().slice(0,10); let n = 0;
+  for (const name of [...new Set(pend.map(j => j.ligue))]) {
+    const lg = LG.filter(l => l[1] === name)[0]; if (!lg) continue;
+    const mine = pend.filter(j => j.ligue === name), ts = mine.map(j => Date.parse(j.coup));
+    const r = await fd(env,"/competitions/"+lg[0]+"/matches?status=FINISHED&dateFrom="+day(Math.min(...ts)-864e5)+"&dateTo="+day(Math.max(...ts)+864e5));
+    if (!r.ok || !r.json || !r.json.matches) continue;
+    for (const j of mine) {
+      const nm = j.match.split(" - "); let best = null, bs = 0.4;
+      r.json.matches.forEach(m => {
+        if (Math.abs(Date.parse(m.utcDate) - Date.parse(j.coup)) > 36*3600e3) return;
+        const s = Math.min(nsim(nm[0],m.homeTeam),nsim(nm[1],m.awayTeam)); if (s > bs) { bs = s; best = m; }
+      });
+      const ft = best && best.score && best.score.fullTime; if (!ft || ft.home == null) continue;
+      S[j.id] = Object.assign({},S[j.id],{res:{k:ft.home>ft.away?"H":(ft.home===ft.away?"D":"A"),score:ft.home+"-"+ft.away}}); n++;
+    }
+  }
+  await kput(env,"suivi",S); return n;
+}
+async function tick(env){
+  const now = Date.now(), day = new Date(now).toISOString().slice(0,10);
+  let q = await kget(env,"queue",{day:"",todo:[]});
+  if (new Date(now).getUTCHours() >= 6 && q.day !== day) q = {day,todo:LG.map(l => l[0])};
+  const log = {t:now};
+  try { log.closed = await closing(env,now,false); } catch(e) { log.errClose = String(e.message||e); }
+  try { log.results = await results(env,now,false); } catch(e) { log.errRes = String(e.message||e); }
+  if (q.todo.length) {
+    const code = q.todo.shift();
+    try { log.analyse = code; log.res = await analyseLeague(env,LG.filter(l => l[0] === code)[0]); } catch(e) { log.errAna = code + " : " + String(e.message||e); }
+  }
+  await kput(env,"queue",q); await kput(env,"lastTick",log);
+}
+
+/* ---------- HTTP ---------- */
+export default {
+  async fetch(request,env) {
+    const cors = {"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"X-Auth-Token, X-Token, Content-Type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"};
+    const json = (o,s) => new Response(JSON.stringify(o),{status:s||200,headers:Object.assign({"Content-Type":"application/json"},cors)});
+    if (request.method === "OPTIONS") return new Response(null,{headers:cors});
+    if (request.headers.get("Origin") !== ORIGIN) return new Response("Interdit",{status:403,headers:cors});
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/v4/")) {
+      if (request.method !== "GET") return json({error:"méthode"},405);
+      const key = env.FD_KEY || request.headers.get("X-Auth-Token") || "";
+      const r = await fetch("https://api.football-data.org" + url.pathname + url.search,{headers:{"X-Auth-Token":key}});
+      const h = new Headers(cors); h.set("Content-Type",r.headers.get("Content-Type")||"application/json");
+      return new Response(r.body,{status:r.status,headers:h});
+    }
+    if (!url.pathname.startsWith("/api/")) return json({error:"chemin"},400);
+    if (!env.APP_TOKEN || request.headers.get("X-Token") !== env.APP_TOKEN) return json({error:"code d’accès refusé"},401);
+    if (!env.FOOT) return json({error:"stockage KV absent"},500);
+    try {
+      const p = url.pathname;
+      if (p === "/api/snapshot") {
+        const leagues = [];
+        for (const l of LG) { const s = await kget(env,"snap:"+l[0],null); if (s) leagues.push(Object.assign({code:l[0]},s)); }
+        const J = await kget(env,"journal",[]);
+        return json({leagues,journalCount:J.length,tick:await kget(env,"lastTick",null)});
+      }
+      if (p === "/api/journal") return json({journal:await kget(env,"journal",[]),suivi:await kget(env,"suivi",{})});
+      if (p === "/api/import" && request.method === "POST") {
+        const b = await request.json(), J = await kget(env,"journal",[]), S = await kget(env,"suivi",{});
+        const ids = new Set(J.map(j => j.id)); let n = 0;
+        (b.journal||[]).forEach(j => { if (j && j.id && !ids.has(j.id)) { J.push(j); n++; } });
+        Object.keys(b.suivi||{}).forEach(k => { if (!S[k]) S[k] = b.suivi[k]; });
+        await kput(env,"journal",J); await kput(env,"suivi",S);
+        return json({imported:n});
+      }
+      if (p === "/api/run" && request.method === "POST") {
+        const task = url.searchParams.get("task"), now = Date.now();
+        if (task === "analyse") {
+          const lg = LG.filter(l => l[0] === url.searchParams.get("code"))[0];
+          if (!lg) return json({error:"compétition inconnue"},400);
+          return json(await analyseLeague(env,lg));
+        }
+        if (task === "close") return json({closed:await closing(env,now,true)});
+        if (task === "results") return json({results:await results(env,now,true)});
+      }
+      return json({error:"route inconnue"},404);
+    } catch(e) { return json({error:String(e.message||e)},500); }
+  },
+  async scheduled(event,env,ctx) { ctx.waitUntil(tick(env)); }
 };
