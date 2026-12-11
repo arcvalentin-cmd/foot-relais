@@ -1,4 +1,5 @@
 // Relais + analyste automatique (Cloudflare Worker)
+import {devig,evaluate,pick,bestValue,mergeCfg,fmtAge,checkFresh,tsOf,VARIANTS,METHODS,METHOD_LABEL,KS} from "./lib.js";
 const ORIGIN = "https://arcvalentin-cmd.github.io";
 const LG = [["FL1","Ligue 1","soccer_france_ligue_one"],["PL","Premier League","soccer_epl"],["PD","Liga","soccer_spain_la_liga"],["SA","Serie A","soccer_italy_serie_a"],["BL1","Bundesliga","soccer_germany_bundesliga"],["CL","Ligue des champions","soccer_uefa_champs_league"]];
 const FR = ["betclic_fr","winamax_fr","unibet_fr","netbet_fr","pmu_fr"];
@@ -64,6 +65,19 @@ async function loadMyBets(env){
   const B = {}; (await listAll(env,"b:")).forEach(k => { if (k.metadata) B[k.name.slice(2)] = k.metadata; });
   return B;
 }
+async function getCfg(env){ return mergeCfg(await kget(env,"cfg",null)); }
+const r4 = x => x == null ? null : Math.round(x*1e4)/1e4;
+function candMeta(c){
+  const m = {id:c.id,t:c.t,ligue:c.ligue,match:c.match,coup:c.coup,pari:c.pari,var:c.var,oa:c.oa,ba:c.ba,of:c.of,bf:c.bf,p:c.p,v:c.v,ag:c.ag,po:c.po};
+  if (JSON.stringify(m).length > 980) m.match = String(m.match).slice(0,36);
+  return m;
+}
+async function addCand(env,c){
+  const key = "c:" + c.id;
+  if (await env.FOOT.get(key)) return false;
+  await env.FOOT.put(key,JSON.stringify(c),{metadata:candMeta(c)}); return true;
+}
+async function loadCands(env){ return (await listAll(env,"c:")).map(k => k.metadata).filter(Boolean).sort((a,b) => a.t - b.t); }
 async function setCredits(env,rem){ if (rem != null && rem !== "") await kput(env,"credits",{rem:+rem,t:Date.now()}); }
 async function creditGuard(env,manual){
   const c = await kget(env,"credits",null), min = manual ? 10 : 30;
@@ -84,7 +98,7 @@ function analyse(e){
     });
     if (!o.H || !o.D || !o.A) return;
     const r = {H:1/o.H,D:1/o.D,A:1/o.A}, s = r.H + r.D + r.A;
-    books.push({key:b.key,name:b.title,upd:m.last_update||b.last_update,o,p:{H:r.H/s,D:r.D/s,A:r.A/s}});
+    books.push({key:b.key,name:b.title,upd:m.last_update||b.last_update,um:m.last_update||null,ub:b.last_update||null,o,p:{H:r.H/s,D:r.D/s,A:r.A/s}});
   });
   const play = books.filter(b => FR.indexOf(b.key) > -1);
   if (!play.length) return null;
@@ -94,7 +108,7 @@ function analyse(e){
     let bb = null, sum = 0;
     play.forEach(b => { sum += b.p[k]; if (!bb || b.o[k] > bb.o[k]) bb = b; });
     res.cons[k] = ref ? ref.p[k] : sum / play.length;
-    res.best[k] = {price:bb.o[k],name:bb.name,upd:bb.upd};
+    res.best[k] = {price:bb.o[k],name:bb.name,upd:bb.upd,um:bb.um,ub:bb.ub};
   });
   return res;
 }
@@ -143,30 +157,38 @@ function predict(M,h,a){
   }
   return {H:P.H/tot,D:P.D/tot,A:P.A/tot,o25:o25/tot,bt:bt/tot,l,u,ah:M.att[hi],dh:M.def[hi],aa:M.att[ai],da:M.def[ai],n:Math.min(M.cnt[hi],M.cnt[ai])};
 }
-function decide(a,pr){
-  if (a.refName !== "Pinnacle") return {no:"Pas de cote Pinnacle de référence pour ce match."};
-  const ref = a.cons; let best = null;
-  const tv = pr ? (Math.abs(pr.H-ref.H)+Math.abs(pr.D-ref.D)+Math.abs(pr.A-ref.A))/2 : null;
-  ["H","D","A"].forEach(k => {
-    if (ref[k] < 0.2) return;
-    const o = a.best[k].price;
-    const r = {k,o,pm:pr?pr[k]:null,pf:ref[k],imp:1/o,vm:pr?pr[k]*o-1:null,vf:ref[k]*o-1,bk:a.best[k].name,upd:a.best[k].upd};
-    if (!best || r.vf > best.vf) best = r;
-  });
-  if (!best) return {no:"Aucune issue n’a plus de 20 % de probabilité selon le marché."};
-  const conf = Math.round(100*Math.min(1,a.play.length/3)*Math.min(1,Math.max(0,best.vf)/0.05));
-  const res = {best,tv,conf};
-  if (best.vf < 0.02) res.no = "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : " + LAB[best.k] + ", " + (best.vf>0?"+":"") + f(best.vf*100,1) + " %).";
-  else if (best.o < 1.3 || best.o > 8) res.no = "Cote hors de la zone analysée (1,30 à 8).";
-  return res;
+function freshInfo(it){ const c = it.fresh; return {bk:it.book.name,fr:{ts:c.fr.ts,src:c.fr.src,age:c.fr.age},pin:{ts:c.pin.ts,src:c.pin.src,age:c.pin.age},gap:c.gap,status:c.status,reasons:c.reasons,enabled:c.enabled}; }
+function cmpInfo(ev,k,o){ const r = {}; METHODS.forEach(m => { const d = ev.methods[m]; r[m] = d && d.ok ? {p:d.p[k],v:d.p[k]*o-1} : null; }); return r; }
+function decide(a,pr,cfg,ev){
+  if (!ev.ok) return {no:ev.reason};
+  const m = cfg.method, dv = ev.methods[m], F = cfg.fresh;
+  if (!dv.ok) return {no:"Retrait de marge impossible (" + dv.reason + ")."};
+  const sel = pick(ev,m,F.enabled), all = pick(ev,m,false), bv = bestValue(ev,m,false);
+  if (!bv) return {no:"Aucune issue n’a plus de " + f(cfg.minP*100,0) + " % de probabilité selon le marché."};
+  const ref = dv.p, tv = pr ? (Math.abs(pr.H-ref.H)+Math.abs(pr.D-ref.D)+Math.abs(pr.A-ref.A))/2 : null;
+  const mk = (x) => {
+    const it = x.item, B = {k:x.k,o:x.o,pm:pr?pr[x.k]:null,pf:x.p,imp:1/x.o,vm:pr?pr[x.k]*x.o-1:null,vf:x.v,bk:it.book.name,upd:it.book.um||it.book.ub||null};
+    const conf = Math.round(100*Math.min(1,a.play.length/3)*Math.min(1,Math.max(0,x.v)/0.05));
+    return {best:B,tv,conf,fresh:freshInfo(it),cmp:cmpInfo(ev,x.k,x.o),method:m};
+  };
+  if (sel) return mk(sel);
+  if (all) {      // une value existe, mais la fraîcheur l'interdit
+    const r = mk(all), q = r.fresh, why = q.reasons.join(" ; ");
+    r.no = "Value de +" + f(all.v*100,1) + " % (" + LAB[all.k] + " à " + f(all.o,2) + " chez " + q.bk + ") refusée : " + why + ". Cote " + q.bk + " : " + (q.fr.age == null ? "fraîcheur inconnue" : "relevée il y a " + fmtAge(q.fr.age)) + " (limite " + f(F.maxAgeFr,0) + " min) ; Pinnacle : " + (q.pin.age == null ? "fraîcheur inconnue" : "il y a " + fmtAge(q.pin.age)) + " (limite " + f(F.maxAgePin,0) + " min) ; écart " + (q.gap == null ? "inconnu" : fmtAge(q.gap)) + " (limite " + f(F.maxGap,0) + " min).";
+    r.refus = "fraicheur"; return r;
+  }
+  const r = mk(bv);
+  if (bv.v < cfg.thr) r.no = "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : " + LAB[bv.k] + ", " + (bv.v>0?"+":"") + f(bv.v*100,1) + " %).";
+  else r.no = "Cote hors de la zone analysée (" + f(cfg.minOdds,2) + " à " + f(cfg.maxOdds,0) + ").";
+  return r;
 }
-function evalEv(e,a,mdl){
+function evalEv(e,a,mdl,cfg,ev){
   let pr = null;
   if (mdl) {
     const hid = findTeam(e.home_team,mdl.teams), aid = findTeam(e.away_team,mdl.teams);
     if (hid && aid && hid !== aid) pr = predict(mdl.M,+hid,+aid);
   }
-  return {pr,d:decide(a,pr)};
+  return {pr,d:decide(a,pr,cfg,ev)};
 }
 async function modelFor(env,code){
   let c = await kget(env,"res:"+code,null);
@@ -194,6 +216,7 @@ async function analyseLeague(env,lg,manual){
   const prev = await kget(env,"snap:"+lg[0],null);
   if (prev && prev.emblem !== undefined && Date.now() - prev.t < MIN_GAP) return {skipped:true};
   await creditGuard(env,manual);
+  const cfg = await getCfg(env);
   const now = Date.now(), lim = now + HORIZON;
   const ev = await getJSON(OD+"/sports/"+lg[2]+"/events?apiKey="+env.ODDS_KEY);
   if (!ev.ok || !Array.isArray(ev.json)) throw new Error("événements : " + ((ev.json&&ev.json.message)||ev.status));
@@ -201,43 +224,72 @@ async function analyseLeague(env,lg,manual){
     await kput(env,"snap:"+lg[0],{t:now,name:lg[1],events:[],rem:null}); return {events:0};
   }
   const od = await getJSON(OD+"/sports/"+lg[2]+"/odds/?bookmakers="+BK+"&markets=h2h&oddsFormat=decimal&apiKey="+env.ODDS_KEY);
+  const tCollect = Date.now();      // heure de collecte : fin de la réponse de l'API
   if (!od.ok || !Array.isArray(od.json)) throw new Error("cotes : " + ((od.json&&od.json.message)||od.status));
+  if (od.json[0]) await kput(env,"rawsample",{sport:lg[2],collecte:new Date(tCollect).toISOString(),evenement:{id:od.json[0].id,commence_time:od.json[0].commence_time,cles:Object.keys(od.json[0]),bookmakers:(od.json[0].bookmakers||[]).map(b => ({key:b.key,last_update_bookmaker:b.last_update===undefined?"(absent)":b.last_update,marches:(b.markets||[]).map(m => ({key:m.key,last_update_marche:m.last_update===undefined?"(absent)":m.last_update,cles:Object.keys(m)}))}))}});
   let mdl = null, merr = null;
   try { mdl = await modelFor(env,lg[0]); } catch(e) { merr = String(e.message||e); }
-  let added = 0; const out = [], hist = await kget(env,"h:"+lg[0],{});
+  let added = 0, cands = 0, refused = 0; const out = [], hist = await kget(env,"h:"+lg[0],{}), samples = [];
   for (const e of od.json) {
     const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue;
     const a = analyse(e); if (!a) continue;
-    const r = evalEv(e,a,mdl);
+    const pe = evaluate(a,cfg,tCollect);
+    const r = evalEv(e,a,mdl,cfg,pe);
     let hc = null, ac = null;
     if (mdl) { const hi = findTeam(e.home_team,mdl.teams), ai = findTeam(e.away_team,mdl.teams); hc = hi && mdl.teams[hi].crest || null; ac = ai && mdl.teams[ai].crest || null; }
     out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:r.pr,d:r.d,hc,ac});
     const hh = hist[e.id] = hist[e.id] || {c:e.commence_time,h:[]};
     const pin = a.books.filter(b => b.key === "pinnacle")[0];
-    hh.h.push({t:now,p:pin?pin.p:null,b:{H:a.best.H.price,D:a.best.D.price,A:a.best.A.price}}); if (hh.h.length > 60) hh.h.shift();
+    hh.h.push({t:tCollect,p:pin?pin.p:null,b:{H:a.best.H.price,D:a.best.D.price,A:a.best.A.price}}); if (hh.h.length > 60) hh.h.shift();
+    if (r.d.refus === "fraicheur") refused++;
+    if (pe.ok) {
+      // échantillon d'âges (pour calibrer les seuils)
+      a.play.forEach(b => { const c = checkFresh(tCollect,pe.pin,tsOf(b),cfg); if (c.pin.age != null && c.fr.age != null) samples.push([Math.round(c.pin.age),Math.round(c.fr.age),c.gap == null ? null : Math.round(c.gap)]); });
+      // journal fantôme : toute issue retenue par au moins une des six variantes
+      const flags = {};
+      VARIANTS.forEach(v => { const x = pick(pe,v.method,v.fresh); if (x) { (flags[x.k] = flags[x.k] || {})[v.id] = x; } });
+      for (const k of Object.keys(flags)) {
+        const ia = pe.issues[k].bestAll, ifr = pe.issues[k].bestFresh, P = {}, V = {};
+        METHODS.forEach(m => { const d = pe.methods[m]; P[m] = d.ok ? r4(d.p[k]) : null; V[m] = d.ok && ia ? r4(d.p[k]*ia.o-1) : null; });
+        const c = {id:e.id+"|"+k,t:Date.now(),tc:tCollect,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[k],
+          var:VARIANTS.map(v => flags[k][v.id] ? 1 : 0).join(""),
+          oa:ia?ia.o:null,ba:ia?ia.book.name:null,of:ifr?ifr.o:null,bf:ifr?ifr.book.name:null,p:P,v:V,
+          ag:{pin:r4(ia&&ia.fresh.pin.age),fr:r4(ia&&ia.fresh.fr.age),gap:r4(ia&&ia.fresh.gap)},
+          po:{H:pe.pinBook.o.H,D:pe.pinBook.o.D,A:pe.pinBook.o.A},cfg:{method:cfg.method,thr:cfg.thr,fresh:cfg.fresh}};
+        if (await addCand(env,c)) cands++;
+      }
+    }
     if (!r.d.no) {
-      const B = r.d.best, id = e.id + "|" + B.k;
-      const entry = {id,t:now,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[B.k],cote:B.o,bookmaker:B.bk,cote_maj:B.upd,p_modele:B.pm,p_finale:B.pf,p_implicite:B.imp,value:B.vf,confiance:r.d.conf,modele:"v2.0-strict",auto:true,
-        odds:a.books.map(b => ({bk:b.name,key:b.key,o:b.o,u:b.upd}))};
+      const B = r.d.best, id = e.id + "|" + B.k, F = r.d.fresh;
+      const entry = {id,t:Date.now(),t_collecte:tCollect,ligue:lg[1],match:e.home_team+" - "+e.away_team,coup:e.commence_time,pari:LAB[B.k],cote:B.o,bookmaker:B.bk,cote_maj:B.upd,p_modele:B.pm,p_finale:B.pf,p_implicite:B.imp,value:B.vf,confiance:r.d.conf,modele:"v2.1-strict",auto:true,
+        methode_marge:cfg.method,regle:{thr:cfg.thr,fresh:cfg.fresh},
+        fraicheur:{pinnacle:F.pin,francais:{bookmaker:F.bk,ts:F.fr.ts,src:F.fr.src,age:F.fr.age},ecart:F.gap},
+        comparaison_methodes:r.d.cmp,
+        odds:a.books.map(b => ({bk:b.name,key:b.key,o:b.o,u:b.upd,um:b.um,ub:b.ub}))};
       if (await addEntry(env,entry)) added++;
     }
   }
   Object.keys(hist).forEach(id => { if (Date.parse(hist[id].c) < now - 2*864e5) delete hist[id]; });
   await kput(env,"h:"+lg[0],hist); await setCredits(env,od.rem);
-  await kput(env,"snap:"+lg[0],{t:now,name:lg[1],rem:od.rem,events:out,merr,emblem:mdl&&mdl.emblem||null});
-  return {events:out.length,added,merr};
+  if (samples.length) { const old = await kget(env,"fsamples",[]); await kput(env,"fsamples",old.concat(samples).slice(-1500)); }
+  await kput(env,"snap:"+lg[0],{t:tCollect,name:lg[1],rem:od.rem,events:out,merr,emblem:mdl&&mdl.emblem||null});
+  return {events:out.length,added,cands,refusFraicheur:refused,merr};
 }
 async function closing(env,now,all){
   const J = await loadJournal(env); if (!J.length) return 0;
   const due = J.filter(j => { const t = Date.parse(j.coup); return t > now && (all || t <= now + 20*60e3); });
   if (!due.length) return 0;
   const S = await loadSuivi(env); let n = 0;
+  // suivi étendu aux candidats « fantômes » : mêmes appels, aucun crédit en plus
+  const C = await loadCands(env), seen = new Set(J.map(j => j.id));
+  const tracked = J.concat(C.filter(c => !seen.has(c.id)));
   for (const name of [...new Set(due.map(j => j.ligue))]) {
     const lg = LG.filter(l => l[1] === name)[0]; if (!lg) continue;
     const od = await getJSON(OD+"/sports/"+lg[2]+"/odds/?bookmakers=pinnacle&markets=h2h&oddsFormat=decimal&apiKey="+env.ODDS_KEY);
     if (!Array.isArray(od.json)) continue;
     await setCredits(env,od.rem);
-    for (const j of due.filter(x => x.ligue === name)) {
+    const dueT = tracked.filter(x => x.ligue === name && Date.parse(x.coup) > now && (all || Date.parse(x.coup) <= now + 20*60e3) && !(S[x.id] && S[x.id].close));
+    for (const j of dueT) {
       const e = od.json.filter(x => x.id === j.id.split("|")[0])[0]; if (!e) continue;
       const b = e.bookmakers[0], m = b && b.markets.filter(x => x.key === "h2h")[0]; if (!m) continue;
       const o = {}; m.outcomes.forEach(x => { if (x.name === e.home_team) o.H = x.price; else if (x.name === e.away_team) o.A = x.price; else o.D = x.price; });
@@ -250,7 +302,8 @@ async function closing(env,now,all){
 }
 async function results(env,now,force){
   if (!force && now - await kget(env,"lastres",0) < 3600e3) return 0;
-  const J = await loadJournal(env), S = await loadSuivi(env);
+  const J0 = await loadJournal(env), S = await loadSuivi(env), C0 = await loadCands(env), seen0 = new Set(J0.map(j => j.id));
+  const J = J0.concat(C0.filter(c => !seen0.has(c.id)));
   const pend = J.filter(j => !(S[j.id] && S[j.id].res) && Date.parse(j.coup) + 3*3600e3 < now);
   if (!pend.length) return 0;
   await kput(env,"lastres",now);
@@ -359,6 +412,21 @@ export default {
         const v = {id,stake:Math.round(stake*100)/100,odds,t:Date.now()};
         await env.FOOT.put("b:"+id,JSON.stringify(v),{metadata:v});
         return json(v);
+      }
+      if (p === "/api/config") {
+        if (request.method === "POST") {
+          const b = await request.json(), cur = await getCfg(env), nx = mergeCfg(Object.assign({},cur,b,{fresh:Object.assign({},cur.fresh,b.fresh||{})}));
+          await kput(env,"cfg",nx); return json(nx);
+        }
+        return json({cfg:await getCfg(env),defaut:mergeCfg(null),methodes:METHOD_LABEL});
+      }
+      if (p === "/api/shadow") return json({cands:await loadCands(env),suivi:await loadSuivi(env),variantes:VARIANTS.map(v => ({id:v.id,method:v.method,fresh:v.fresh})),cfg:await getCfg(env)});
+      if (p === "/api/rawsample") return json(await kget(env,"rawsample",{vide:"aucune analyse depuis le déploiement"}));
+      if (p === "/api/fresh-stats") {
+        const sm = await kget(env,"fsamples",[]), q = (a,x) => { if (!a.length) return null; const b = a.slice().sort((m,n) => m-n); return b[Math.min(b.length-1,Math.floor(x*b.length))]; };
+        const col = i => sm.map(r => r[i]).filter(x => x != null);
+        const st = a => ({n:a.length,p50:q(a,.5),p90:q(a,.9),p99:q(a,.99),max:a.length?Math.max(...a):null});
+        return json({n:sm.length,pinnacle:st(col(0)),francais:st(col(1)),ecart:st(col(2)),unite:"minutes"});
       }
       if (p === "/api/entry") { const v = await kget(env,"j:"+url.searchParams.get("id"),null); return v ? json(v) : json({error:"introuvable"},404); }
       if (p === "/api/history") return json(await kget(env,"h:"+url.searchParams.get("code"),{}));
