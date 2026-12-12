@@ -68,7 +68,7 @@ async function loadMyBets(env){
 async function getCfg(env){ return mergeCfg(await kget(env,"cfg",null)); }
 const r4 = x => x == null ? null : Math.round(x*1e4)/1e4;
 function candMeta(c){
-  const m = {id:c.id,t:c.t,ligue:c.ligue,match:c.match,coup:c.coup,pari:c.pari,var:c.var,oa:c.oa,ba:c.ba,of:c.of,bf:c.bf,p:c.p,v:c.v,ag:c.ag,po:c.po};
+  const m = {id:c.id,t:c.t,ligue:c.ligue,match:c.match,coup:c.coup,pari:c.pari,var:c.var,oa:c.oa,ba:c.ba,of:c.of,bf:c.bf,p:c.p,v:c.v,ag:c.ag,po:c.po,bo:c.bo};
   if (JSON.stringify(m).length > 980) m.match = String(m.match).slice(0,36);
   return m;
 }
@@ -255,7 +255,8 @@ async function analyseLeague(env,lg,manual){
           var:VARIANTS.map(v => flags[k][v.id] ? 1 : 0).join(""),
           oa:ia?ia.o:null,ba:ia?ia.book.name:null,of:ifr?ifr.o:null,bf:ifr?ifr.book.name:null,p:P,v:V,
           ag:{pin:r4(ia&&ia.fresh.pin.age),fr:r4(ia&&ia.fresh.fr.age),gap:r4(ia&&ia.fresh.gap)},
-          po:{H:pe.pinBook.o.H,D:pe.pinBook.o.D,A:pe.pinBook.o.A},cfg:{method:cfg.method,thr:cfg.thr,fresh:cfg.fresh}};
+          po:{H:pe.pinBook.o.H,D:pe.pinBook.o.D,A:pe.pinBook.o.A},
+          bo:a.play.map(b => { const q = tsOf(b); return [b.key,b.o[k],q.ts == null ? null : Math.round((tCollect-q.ts)/6e3)/10]; }),cfg:{method:cfg.method,thr:cfg.thr,fresh:cfg.fresh}};
         if (await addCand(env,c)) cands++;
       }
     }
@@ -285,17 +286,26 @@ async function closing(env,now,all){
   const tracked = J.concat(C.filter(c => !seen.has(c.id)));
   for (const name of [...new Set(due.map(j => j.ligue))]) {
     const lg = LG.filter(l => l[1] === name)[0]; if (!lg) continue;
-    const od = await getJSON(OD+"/sports/"+lg[2]+"/odds/?bookmakers=pinnacle&markets=h2h&oddsFormat=decimal&apiKey="+env.ODDS_KEY);
+    const od = await getJSON(OD+"/sports/"+lg[2]+"/odds/?bookmakers="+BK+"&markets=h2h&oddsFormat=decimal&apiKey="+env.ODDS_KEY);
     if (!Array.isArray(od.json)) continue;
     await setCredits(env,od.rem);
     const dueT = tracked.filter(x => x.ligue === name && Date.parse(x.coup) > now && (all || Date.parse(x.coup) <= now + 20*60e3) && !(S[x.id] && S[x.id].close));
     for (const j of dueT) {
       const e = od.json.filter(x => x.id === j.id.split("|")[0])[0]; if (!e) continue;
-      const b = e.bookmakers[0], m = b && b.markets.filter(x => x.key === "h2h")[0]; if (!m) continue;
+      const b = (e.bookmakers||[]).filter(x => x.key === "pinnacle")[0], m = b && b.markets.filter(x => x.key === "h2h")[0]; if (!m) continue;
       const o = {}; m.outcomes.forEach(x => { if (x.name === e.home_team) o.H = x.price; else if (x.name === e.away_team) o.A = x.price; else o.D = x.price; });
       if (!o.H || !o.D || !o.A) continue;
       const sm = 1/o.H + 1/o.D + 1/o.A;
-      await putSuivi(env,j.id,Object.assign({},S[j.id],{close:{t:now,o,p:{H:1/o.H/sm,D:1/o.D/sm,A:1/o.A/sm}}})); n++;
+      // cotes de clôture des bookmakers français (information seule, jamais utilisée pour décider)
+      const fr = {};
+      (e.bookmakers||[]).filter(x => FR.indexOf(x.key) > -1).forEach(x => {
+        const mk = (x.markets||[]).filter(y => y.key === "h2h")[0]; if (!mk) return;
+        const q = {}; mk.outcomes.forEach(y => { if (y.name === e.home_team) q.H = y.price; else if (y.name === e.away_team) q.A = y.price; else if (y.name === "Draw") q.D = y.price; });
+        if (q.H && q.D && q.A) fr[x.key] = [q.H,q.D,q.A,Date.parse(mk.last_update||x.last_update)||null];
+      });
+      const clo = {t:now,o,p:{H:1/o.H/sm,D:1/o.D/sm,A:1/o.A/sm},tp:Date.parse(m.last_update||b.last_update)||null};
+      if (Object.keys(fr).length) clo.fr = fr;
+      await putSuivi(env,j.id,Object.assign({},S[j.id],{close:clo})); n++;
     }
   }
   return n;
