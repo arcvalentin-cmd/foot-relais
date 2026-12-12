@@ -1,5 +1,6 @@
 // Relais + analyste automatique (Cloudflare Worker)
 import {devig,evaluate,pick,bestValue,mergeCfg,fmtAge,checkFresh,tsOf,VARIANTS,METHODS,METHOD_LABEL,KS} from "./lib.js";
+import {cycle,routePronos,tachePronos,servirJetonPronos} from "./pronos-store.js";
 const ORIGIN = "https://arcvalentin-cmd.github.io";
 const LG = [["FL1","Ligue 1","soccer_france_ligue_one"],["PL","Premier League","soccer_epl"],["PD","Liga","soccer_spain_la_liga"],["SA","Serie A","soccer_italy_serie_a"],["BL1","Bundesliga","soccer_germany_bundesliga"],["CL","Ligue des champions","soccer_uefa_champs_league"]];
 const FR = ["betclic_fr","winamax_fr","unibet_fr","netbet_fr","pmu_fr"];
@@ -365,6 +366,7 @@ async function liveTask(env,now){
   }
   await kput(env,"live",live); return {live:n,finished:fin};
 }
+const PD = {LG,HORIZON,fd,nsim};      // dépendances fournies au module des pronostics (indépendant du moteur Value)
 async function tick(env){
   const now = Date.now(), day = new Date(now).toISOString().slice(0,10);
   let q = await kget(env,"queue",{day:"",todo:[]});
@@ -373,10 +375,13 @@ async function tick(env){
   try { log.closed = await closing(env,now,false); } catch(e) { log.errClose = String(e.message||e); }
   try { log.live = await liveTask(env,now); } catch(e) { log.errLive = String(e.message||e); }
   try { log.results = await results(env,now,false); } catch(e) { log.errRes = String(e.message||e); }
+  let analysed = false;
   if (q.todo.length) {
-    const code = q.todo.shift();
+    const code = q.todo.shift(); analysed = true;
     try { log.analyse = code; log.res = await analyseLeague(env,LG.filter(l => l[0] === code)[0]); } catch(e) { log.errAna = code + " : " + String(e.message||e); }
   }
+  // pronostics : uniquement sur un tick sans analyse (budget d'appels séparé), isolés par try/catch ; aucune écriture dans « queue »
+  if (!analysed) { try { log.pron = await cycle(env,PD,now); } catch(e) { log.errPron = String(e.message||e); } }
   await kput(env,"queue",q); await kput(env,"lastTick",log);
 }
 
@@ -402,10 +407,12 @@ export default {
       return new Response(r.ok ? await r.text() : "",{status:r.ok?200:r.status,headers:h});
     }
     if (!url.pathname.startsWith("/api/")) return json({error:"chemin"},400);
+    { const rs = await servirJetonPronos(url,request,env,PD,json); if (rs) return rs; }   // jeton « Pronos IA » : lecture des pronostics seulement
     if (!env.APP_TOKEN || request.headers.get("X-Token") !== env.APP_TOKEN) return json({error:"code d’accès refusé"},401);
     if (!env.FOOT) return json({error:"stockage KV absent"},500);
     try {
       const p = url.pathname;
+      { const rp = await routePronos(p,url,request,env,PD,json); if (rp) return rp; }
       if (p === "/api/snapshot") {
         const leagues = [];
         for (const l of LG) { const s = await kget(env,"snap:"+l[0],null); if (s) leagues.push(Object.assign({code:l[0]},s)); }
@@ -448,6 +455,7 @@ export default {
       }
       if (p === "/api/run" && request.method === "POST") {
         const task = url.searchParams.get("task"), now = Date.now();
+        { const rt = await tachePronos(task,env,PD,now); if (rt) return json(rt); }
         if (task === "analyse") {
           const lg = LG.filter(l => l[0] === url.searchParams.get("code"))[0];
           if (!lg) return json({error:"compétition inconnue"},400);

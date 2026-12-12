@@ -1,0 +1,228 @@
+// Stockage et tâches des PRONOSTICS (relais). Module INDÉPENDANT du moteur Value : il n'importe rien de worker.js ni de lib.js,
+// n'écrit que sous les préfixes pr:, pres:, plog:, pconf: (et la clé lastrec), ne lit que les instantanés d'analyse déjà collectés
+// (donc aucun crédit The Odds API en plus) et n'a aucune route de suppression ni de modification.
+//   pr:<marché>:<id>:v<n>  pronostic figé. v1 = avis initial. Une correction crée v2, v3… (jamais d'écrasement).
+//   pres:<id>              résultat réel du match (score), écrit une seule fois.
+// D = dépendances fournies par le relais : {LG, HORIZON, fd, nsim}.
+import {pronostiquer, enregistrement, metaPron, cleStockage, lireCle, versionRetenue, issue, issueMarche, fraicheur, FRAICH, MARCHES, NIVEAUX, PRONOS_VERSION, FIAB, STATUT_FIABILITE} from "./pronos.js";
+
+const MAX_PAR_PASSE = 12, DELAI_MAX = 7*864e5;     // au-delà de 7 jours sans résultat, on ne réessaie plus (match reporté…) : signalé par l'audit
+async function kget(env,k,def){ const v = await env.FOOT.get(k,"json"); return v == null ? def : v; }
+async function listAll(env,prefix){
+  const out = []; let cursor;
+  do { const r = await env.FOOT.list({prefix,cursor}); out.push(...r.keys); cursor = r.list_complete ? undefined : r.cursor; } while (cursor);
+  return out;
+}
+// écriture « seulement si absente » : un pronostic ou un résultat déjà présent n'est jamais réécrit
+// KV n'offre pas d'écriture conditionnelle atomique : deux exécutions qui se chevauchent peuvent donc toutes deux voir « absent ».
+// Parade en 3 temps : (1) chaque exécution a un identifiant (run) inscrit dans l'enregistrement ; (2) elle laisse une trace
+// plog:<clé>:<run> (append-only) AVANT d'écrire, donc même une exécution interrompue juste après l'écriture est tracée ; (3) elle relit la clé : si c'est le run d'une autre exécution qui y figure, elle est perdante,
+// ne compte rien et consigne le chevauchement dans pconf:. Le contenu étant dérivé du même instantané de cotes, la valeur
+// conservée reste un pronostic complet et valide. /api/pronos/audit liste tout chevauchement détecté.
+let SEQ = 0;
+export const nouveauRun = now => now.toString(36) + "-" + (++SEQ).toString(36) + "-" + Math.random().toString(36).slice(2,8);
+async function putSiAbsent(env,key,val,meta,run){
+  if (await env.FOOT.get(key)) return false;
+  if (run) {
+    val = Object.assign({},val,{run});
+    await env.FOOT.put("plog:" + key + ":" + run,JSON.stringify({t:Date.now(),run}));      // la trace passe AVANT l'écriture : toute écriture a donc une trace
+  }
+  await env.FOOT.put(key,JSON.stringify(val),{metadata:meta});
+  if (!run) return true;
+  const relu = await env.FOOT.get(key,"json");
+  if (relu && relu.run && relu.run !== run) {
+    await env.FOOT.put("pconf:" + key + ":" + run,JSON.stringify({t:Date.now(),perdant:run,conserve:relu.run}));
+    return false;
+  }
+  return true;
+}
+/* ---------- lecture groupée : une entrée par (marché, match), avec toutes ses versions ---------- */
+export async function chargerGroupes(env){
+  const g = new Map();
+  for (const k of await listAll(env,"pr:")) {
+    const c = lireCle(k.name); if (!c || !k.metadata) continue;
+    const id = c.m + ":" + c.id; if (!g.has(id)) g.set(id,{m:c.m,id:c.id,versions:[]});
+    g.get(id).versions.push(k.metadata);
+  }
+  g.forEach(x => x.versions.sort((a,b) => a.ver - b.ver));
+  return g;
+}
+
+/* ---------- enregistrement automatique (premier avis sur les 72 h) ---------- */
+export async function enregistrer(env,D,now){
+  const connus = await chargerGroupes(env), run = nouveauRun(now); let n = 0;
+  for (const m of Object.keys(MARCHES).filter(x => MARCHES[x].actif)) {
+    for (const l of D.LG) {
+      if (n >= MAX_PAR_PASSE) break;
+      const s = await kget(env,"snap:"+l[0],null);
+      if (!s || !Array.isArray(s.events) || !(now - s.t <= FRAICH.limite)) continue;
+      for (const x of s.events) {
+        if (n >= MAX_PAR_PASSE) break;
+        const id = x && x.e && x.e.id; if (!id || connus.has(m + ":" + id)) continue;
+        const ko = Date.parse(x.e.commence_time); if (!(ko > now + 30*60e3 && ko < now + D.HORIZON)) continue;
+        const p = pronostiquer(x,m); if (!p) continue;
+        const rec = enregistrement(p,{t:now,st:s.t,lc:l[0],lg:l[1],m,ver:1});
+        if (await putSiAbsent(env,cleStockage(m,id,1),rec,metaPron(rec),run)) { connus.set(m + ":" + id,{m,id,versions:[metaPron(rec)]}); n++; }
+      }
+    }
+  }
+  return n;
+}
+
+/* ---------- cadence : appelé à chaque passage du cron (toutes les 15 min) sur les passages SANS analyse ---------- */
+// - une analyse a eu lieu depuis le dernier enregistrement (planifiée OU lancée à la main) → enregistrement, répété à chaque
+//   passage tant qu'il reste des pronostics à enregistrer (12 par passage au maximum) ;
+// - une fois par heure (le passage de la première minute 00-14) : balayage d'enregistrement (filet de sécurité) puis résolution
+//   des résultats. Aucune écriture n'est nécessaire pour cadencer (pas de compteur à écrire) : les écritures KV sont comptées.
+export async function cycle(env,D,now){
+  if (env.PRONOS_OFF) return {off:true};      // interrupteur d'urgence (variable Cloudflare) : aucune lecture ni écriture de pronostic
+  const heure = new Date(now).getUTCMinutes() < 15;          // un seul passage par heure (cron */15) : cadence sans aucune écriture
+  const cr = await kget(env,"credits",null), nouveau = !!(cr && cr.t > await kget(env,"lastrec",0));   // « credits » est écrit à chaque analyse (planifiée ou manuelle)
+  const out = {};
+  if (nouveau || heure) {
+    out.rec = await enregistrer(env,D,now);
+    if (nouveau && out.rec < MAX_PAR_PASSE) await env.FOOT.put("lastrec",JSON.stringify(cr.t));
+  }
+  if (heure && (out.rec === undefined || out.rec < MAX_PAR_PASSE)) out.res = await resoudre(env,D,now);
+  return out;
+}
+
+/* ---------- correction : crée une NOUVELLE version horodatée, l'ancienne reste intacte ---------- */
+const MODIFIABLES = ["pick","p","niveau","raisons","best","cout","moinsCher","pm","sources"];
+export async function ajouterVersion(env,{m,id,changes,raison},now){
+  if (!MARCHES[m]) return {erreur:"marché inconnu"};
+  if (!raison || String(raison).trim().length < 5) return {erreur:"raison de la correction obligatoire"};
+  const groupes = await chargerGroupes(env), g = groupes.get(m + ":" + id); if (!g) return {erreur:"pronostic introuvable"};
+  const der = g.versions[g.versions.length - 1], cur = await kget(env,cleStockage(m,id,der.ver),null); if (!cur) return {erreur:"version précédente illisible"};
+  const rec = Object.assign({},cur);
+  for (const k of Object.keys(changes || {})) { if (MODIFIABLES.indexOf(k) < 0) return {erreur:"champ non modifiable : " + k}; rec[k] = changes[k]; }
+  if (changes && changes.pick && MARCHES[m].issues.indexOf(rec.pick) < 0) return {erreur:"issue invalide"};
+  if (changes && changes.niveau && NIVEAUX.indexOf(rec.niveau) < 0) return {erreur:"niveau invalide"};
+  Object.assign(rec,{ver:der.ver + 1, t:now, gen:new Date(now).toISOString(), corr:String(raison).trim(), corrigeDe:der.ver});
+  const ok = await putSiAbsent(env,cleStockage(m,id,rec.ver),rec,metaPron(rec),nouveauRun(now));
+  return ok ? {ok:true,ver:rec.ver} : {erreur:"cette version existe déjà"};
+}
+
+/* ---------- résultats : le score est écrit une fois ; il est rattaché au match par équipes ET horaire ---------- */
+export async function resoudre(env,D,now){
+  const G = await chargerGroupes(env); if (!G.size) return 0;
+  const done = new Set((await listAll(env,"pres:")).map(k => k.name.slice(5)));
+  const pend = [], vus = new Set();
+  G.forEach(g => { const r = versionRetenue(g.versions,g.versions[0].ko); if (r && !done.has(g.id) && !vus.has(g.id) && Date.parse(r.ko) + 3*3600e3 < now && Date.parse(r.ko) + DELAI_MAX > now) { vus.add(g.id); pend.push(r); } });
+  if (!pend.length) return 0;
+  const day = t => new Date(t).toISOString().slice(0,10), run = nouveauRun(now); let n = 0;
+  for (const code of [...new Set(pend.map(m => m.lc))].slice(0,3)) {
+    const mine = pend.filter(m => m.lc === code), ts = mine.map(m => Date.parse(m.ko));
+    const r = await D.fd(env,"/competitions/"+code+"/matches?status=FINISHED&dateFrom="+day(Math.min(...ts)-864e5)+"&dateTo="+day(Math.max(...ts)+864e5));
+    if (!r.ok || !r.json || !r.json.matches) continue;
+    const pris = new Set();       // un match terminé ne peut être attribué qu'à un seul pronostic
+    for (const m of mine) {
+      let best = null, bs = 0.4;
+      r.json.matches.forEach(x => {
+        if (pris.has(x.id != null ? x.id : x.utcDate + x.homeTeam.name)) return;
+        if (Math.abs(Date.parse(x.utcDate) - Date.parse(m.ko)) > 36*3600e3) return;
+        const sc = Math.min(D.nsim(m.h,x.homeTeam),D.nsim(m.a,x.awayTeam)); if (sc > bs) { bs = sc; best = x; }
+      });
+      const ft = best && best.score && best.score.fullTime; if (!ft || ft.home == null || ft.away == null) continue;
+      pris.add(best.id != null ? best.id : best.utcDate + best.homeTeam.name);
+      const v = {gh:ft.home,ga:ft.away,k:issue(ft.home,ft.away),score:ft.home+"-"+ft.away,t:now};
+      if (await putSiAbsent(env,"pres:"+m.id,v,v,run)) n++;
+    }
+  }
+  return n;
+}
+
+/* ---------- routes HTTP (toutes en lecture, sauf la création de version corrective) ---------- */
+export async function routePronos(p,url,request,env,D,json,lectureSeule){
+  if (env.PRONOS_OFF && p.startsWith("/api/pronos")) return json({error:"Pronos IA désactivé (interrupteur PRONOS_OFF)"},503);
+  if (lectureSeule && request.method !== "GET") return json({error:"ce code d'accès est en lecture seule"},405);
+  // Dès que PRONOS_TOKEN est défini (et distinct), APP_TOKEN n'ouvre plus la LECTURE des pronostics : il ne garde que la correction
+  // (POST /api/pronos/version, réservée à l'administrateur) et les tâches /api/run. La lecture passe par PRONOS_TOKEN.
+  if (!lectureSeule && env.PRONOS_TOKEN && env.PRONOS_TOKEN !== env.APP_TOKEN && p.startsWith("/api/pronos") && !(p === "/api/pronos/version" && request.method === "POST"))
+    return json({error:"la lecture des pronostics demande le code d'accès Pronos IA (PRONOS_TOKEN)"},403);
+  if (p.startsWith("/api/pronos") && request.method !== "GET" && !(p === "/api/pronos/version" && request.method === "POST")) return json({error:"méthode non autorisée : l'historique est en lecture seule"},405);
+  if (p === "/api/pronos") {
+    const now = Date.now(), G = await chargerGroupes(env), up = [];
+    for (const l of D.LG) {
+      const s = await kget(env,"snap:"+l[0],null); if (!s || !Array.isArray(s.events)) continue;
+      for (const x of s.events) {
+        const ko = Date.parse(x.e.commence_time); if (!(ko > now && ko < now + D.HORIZON)) continue;
+        for (const m of Object.keys(MARCHES).filter(k => MARCHES[k].actif)) {
+          const pr = pronostiquer(x,m); if (!pr) continue;
+          const g = G.get(m + ":" + pr.id);
+          const fr = fraicheur(s.t,now);
+          up.push(Object.assign({},pr,{m,lc:l[0],lg:l[1],st:s.t,age:fr.age,fraicheur:fr.niveau,initial:g?g.versions[0]:null,nver:g?g.versions.length:0}));
+        }
+      }
+    }
+    up.sort((a,b) => Date.parse(a.ko) - Date.parse(b.ko));
+    return json({t:now,version:PRONOS_VERSION,seuils:FIAB,fraich:FRAICH,statutFiabilite:STATUT_FIABILITE,marches:MARCHES,upcoming:up,credits:await kget(env,"credits",null)});
+  }
+  if (p === "/api/pronos/history") {
+    const G = await chargerGroupes(env), res = {}, out = [];
+    (await listAll(env,"pres:")).forEach(k => { if (k.metadata) res[k.name.slice(5)] = k.metadata; });
+    G.forEach(g => { const r = versionRetenue(g.versions,g.versions[0].ko); if (r) out.push(Object.assign({},r,{nver:g.versions.length})); });
+    out.sort((a,b) => Date.parse(b.ko) - Date.parse(a.ko));
+    return json({version:PRONOS_VERSION,seuils:FIAB,statutFiabilite:STATUT_FIABILITE,marches:MARCHES,records:out,res});
+  }
+  if (p === "/api/pronos/audit") return json(await auditer(env,Date.now()));
+  if (p === "/api/pronos/one") {
+    const m = url.searchParams.get("m") || "1x2", id = url.searchParams.get("id"), G = await chargerGroupes(env), g = G.get(m + ":" + id);
+    if (!g) return json({error:"introuvable"},404);
+    const ver = +url.searchParams.get("ver") || g.versions[g.versions.length - 1].ver, v = await kget(env,cleStockage(m,id,ver),null);
+    return v ? json(Object.assign({versions:g.versions.map(x => ({ver:x.ver,t:x.t,corr:x.corr||null}))},v)) : json({error:"introuvable"},404);
+  }
+  if (p === "/api/pronos/version" && request.method === "POST") {
+    const b = await request.json(); const r = await ajouterVersion(env,{m:b.m||"1x2",id:String(b.id||""),changes:b.changes,raison:b.raison},Date.now());
+    return json(r,r.erreur ? 400 : 200);
+  }
+  return null;
+}
+/* ---------- audit en lecture seule : doublons, chevauchements, incohérences. Ne modifie jamais rien. ---------- */
+export async function auditer(env,now){
+  const G = await chargerGroupes(env), plog = await listAll(env,"plog:"), pconf = await listAll(env,"pconf:"), pres = await listAll(env,"pres:");
+  const avecResSet = new Set(pres.map(k => k.name.slice(5)));
+  const rap = {t:now, pronostics:G.size, resultats:pres.length, anomalies:[]};
+  const an = (type,detail) => rap.anomalies.push(Object.assign({type},detail));
+  // 1. versions : numérotation 1..n sans trou
+  G.forEach(g => { g.versions.forEach((v,i) => { if (v.ver !== i + 1) an("version_non_contigue",{id:g.id,m:g.m,versions:g.versions.map(x => x.ver)}); }); });
+  // 2. chevauchements : plusieurs exécutions ont écrit la même clé (détecté par les traces plog:)
+  const parCle = new Map(); plog.forEach(k => { const x = /^plog:(.+):([^:]+)$/.exec(k.name); if (x) { if (!parCle.has(x[1])) parCle.set(x[1],[]); parCle.get(x[1]).push(x[2]); } });
+  rap.informations = [];
+  for (const [cle,runs] of parCle) {
+    const existe = cle.startsWith("pres:") ? avecResSet.has(cle.slice(5)) : G.has(cle.replace(/^pr:/,"").replace(/:v\d+$/,""));
+    if (runs.length > 1) {
+      // deux traces à moins de 2 min = exécutions simultanées ; sinon = reprise après une exécution interrompue (sans gravité)
+      const ts = runs.map(r => parseInt(r.split("-")[0],36)).filter(x => x > 0);      // l'identifiant d'exécution contient l'heure de départ du passage
+      if (ts.length > 1 && Math.max(...ts) - Math.min(...ts) <= 120e3) an("chevauchement_detecte",{cle,executions:runs});
+      else rap.informations.push({type:"reprise_apres_interruption",cle,executions:runs});
+    } else if (!existe) rap.informations.push({type:"trace_sans_ecriture",cle,executions:runs});
+  }
+  rap.conflits_consignes = pconf.length;
+  // 3. doublons de fait : même affiche (équipes + coup d'envoi à ± 3 h) enregistrée sous deux identifiants
+  const aff = []; G.forEach(g => { const v = g.versions[0]; aff.push({k:g.m + "|" + v.lc,h:String(v.h).toLowerCase(),a:String(v.a).toLowerCase(),ko:Date.parse(v.ko),id:g.id}); });
+  for (let i = 0; i < aff.length; i++) for (let j = i + 1; j < aff.length; j++) { const x = aff[i], y = aff[j]; if (x.k === y.k && x.h === y.h && x.a === y.a && Math.abs(x.ko - y.ko) < 3*3600e3) an("doublon_de_fait",{ids:[x.id,y.id],affiche:x.h + " - " + x.a}); }
+  // 4. résultats sans pronostic, et pronostics restés sans résultat (> 7 jours)
+  const ids = new Set(); G.forEach(g => ids.add(g.id));
+  const avecRes = new Set(pres.map(k => k.name.slice(5)));
+  avecRes.forEach(id => { if (!ids.has(id)) an("resultat_sans_pronostic",{id}); });
+  G.forEach(g => { const v = g.versions[0]; if (!avecRes.has(g.id) && Date.parse(v.ko) + DELAI_MAX < now) an("sans_resultat_apres_7_jours",{id:g.id,affiche:v.h + " - " + v.a}); });
+  rap.ok = rap.anomalies.length === 0;
+  return rap;
+}
+/* ---------- jeton distinct « Pronos IA » : ouvre UNIQUEMENT la lecture des routes /api/pronos* ---------- */
+// Secret facultatif PRONOS_TOKEN (Cloudflare). S'il est absent ou identique à APP_TOKEN, rien ne change : seul APP_TOKEN fonctionne.
+// Avec ce jeton, tout le reste du relais (journal, suivi, clés, lancement de tâches, correction de pronostic) reste fermé.
+export async function servirJetonPronos(url,request,env,D,json){
+  const tok = request.headers.get("X-Token");
+  if (!env.PRONOS_TOKEN || !tok || tok !== env.PRONOS_TOKEN || tok === env.APP_TOKEN) return null;
+  if (!/^\/api\/pronos(\/|$)/.test(url.pathname)) return json({error:"ce code d'accès n'ouvre que les pronostics"},403);
+  if (!env.FOOT) return json({error:"stockage KV absent"},500);
+  try { return (await routePronos(url.pathname,url,request,env,D,json,true)) || json({error:"introuvable"},404); }
+  catch(e) { return json({error:String(e.message || e)},500); }
+}
+export async function tachePronos(task,env,D,now){
+  if (task === "pronos-record") return {recorded:await enregistrer(env,D,now)};
+  if (task === "pronos-resolve") return {resolved:await resoudre(env,D,now)};
+  return null;
+}
