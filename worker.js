@@ -370,7 +370,9 @@ const PD = {LG,HORIZON,fd,nsim};      // dépendances fournies au module des pro
 async function tick(env){
   const now = Date.now(), day = new Date(now).toISOString().slice(0,10);
   let q = await kget(env,"queue",{day:"",todo:[]});
-  if (new Date(now).getUTCHours() >= 6 && q.day !== day) q = {day,todo:LG.map(l => l[0])};
+  // deux relevés par jour : dès 06:00 UTC, puis dès 18:00 UTC (19 h à Paris en hiver). Même file, mêmes ligues, même analyse.
+  const hUTC = new Date(now).getUTCHours(), slot = day + (hUTC >= 18 ? "b" : "");
+  if (hUTC >= 6 && q.day !== slot) q = {day:slot,todo:LG.map(l => l[0])};
   const log = {t:now};
   try { log.closed = await closing(env,now,false); } catch(e) { log.errClose = String(e.message||e); }
   try { log.live = await liveTask(env,now); } catch(e) { log.errLive = String(e.message||e); }
