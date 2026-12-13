@@ -55,7 +55,7 @@ export async function enregistrer(env,D,now){
     for (const l of D.LG) {
       if (n >= MAX_PAR_PASSE) break;
       const s = await kget(env,"snap:"+l[0],null);
-      if (!s || !Array.isArray(s.events) || !(now - s.t <= FRAICH.limite)) continue;
+      if (!s || !Array.isArray(s.events)) continue;      // aucune génération n'est écartée : une collecte ancienne ou d'âge inconnu est enregistrée avec son statut (fraicheurCreation)
       for (const x of s.events) {
         if (n >= MAX_PAR_PASSE) break;
         const id = x && x.e && x.e.id; if (!id || connus.has(m + ":" + id)) continue;

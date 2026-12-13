@@ -94,15 +94,17 @@ export function fraicheur(st, now){
 // ctx = {t: date de génération (ms), st: date de collecte des cotes (ms), lc, lg, m: marché, ver: n° de version (1 = avis initial)}
 export function enregistrement(pron, ctx){
   return {v:PRONOS_VERSION, m:ctx.m || "1x2", type:TYPE_SIMPLE, ver:ctx.ver || 1, id:pron.id,
-    t:ctx.t, gen:new Date(ctx.t).toISOString(), st:ctx.st || null, ko:pron.ko, lc:ctx.lc, lg:ctx.lg, home:pron.home, away:pron.away,
+    t:ctx.t, gen:new Date(ctx.t).toISOString(), st:ctx.st || null, fraicheurCreation:fraicheur(ctx.st || null,ctx.t).niveau, ageCotes:fraicheur(ctx.st || null,ctx.t).age, ko:pron.ko, lc:ctx.lc, lg:ctx.lg, home:pron.home, away:pron.away,
     pick:pron.pick, p:pron.p, pm:pron.pm, ref:pron.ref, niveau:pron.niveau, statutFiabilite:STATUT_FIABILITE, raisons:pron.raisons,
     best:pron.best, cout:pron.cout, moinsCher:pron.moinsCher, nFR:pron.nFR, disp:pron.disp, ecart:pron.ecart, sources:pron.sources, seuils:FIAB};
 }
+const FC_LETTRE = {"actuelle":"a","ancienne":"n","périmée":"p","inconnue":"i"};
 // version compacte (< 1024 octets) stockée en métadonnée de la clé : permet de tout lister sans lire chaque valeur
 export function metaPron(rec){
   const m = {v:rec.v, m:rec.m, ver:rec.ver, id:rec.id, t:rec.t, ko:rec.ko, lc:rec.lc, lg:rec.lg, h:String(rec.home).slice(0,28), a:String(rec.away).slice(0,28),
     pick:rec.pick, p:((MARCHES[rec.m] || MARCHES["1x2"]).issues).map(k => rec.p[k]), nv:rec.niveau[0], ref:rec.ref === "pinnacle" ? 1 : 0,
     o:rec.best[rec.pick].o, bk:String(rec.best[rec.pick].bk).slice(0,16), c:rec.cout[rec.pick]};
+  if (rec.fraicheurCreation) m.fc = FC_LETTRE[rec.fraicheurCreation] || "i";   // état des cotes AU MOMENT de la génération : toutes les générations sont conservées et comptées
   if (rec.pm) m.pm = [rec.pm.H,rec.pm.D,rec.pm.A];
   if (rec.corr) m.corr = String(rec.corr).slice(0,60);
   if (JSON.stringify(m).length > 980) { m.h = m.h.slice(0,14); m.a = m.a.slice(0,14); }
