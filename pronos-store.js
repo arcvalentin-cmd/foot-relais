@@ -6,7 +6,7 @@
 // D = dépendances fournies par le relais : {LG, HORIZON, fd, nsim}.
 import {pronostiquer, enregistrement, metaPron, cleStockage, lireCle, versionRetenue, issue, issueMarche, fraicheur, FRAICH, MARCHES, NIVEAUX, PRONOS_VERSION, FIAB, STATUT_FIABILITE} from "./pronos.js";
 
-const MAX_PAR_PASSE = 12, DELAI_MAX = 7*864e5;     // au-delà de 7 jours sans résultat, on ne réessaie plus (match reporté…) : signalé par l'audit
+const MAX_PAR_PASSE = 12, DELAI_MAX = 7*864e5, DELAI_RES = 100*60e3;     // DELAI_MAX : au-delà de 7 jours sans résultat on ne réessaie plus (match reporté…), signalé par l'audit ; DELAI_RES : 1re recherche du résultat 100 min après le coup d'envoi (la source ne renvoie que les matchs « terminés »), puis à chaque passage
 async function kget(env,k,def){ const v = await env.FOOT.get(k,"json"); return v == null ? def : v; }
 async function listAll(env,prefix){
   const out = []; let cursor;
@@ -72,8 +72,8 @@ export async function enregistrer(env,D,now){
 /* ---------- cadence : appelé à chaque passage du cron (toutes les 15 min) sur les passages SANS analyse ---------- */
 // - une analyse a eu lieu depuis le dernier enregistrement (planifiée OU lancée à la main) → enregistrement, répété à chaque
 //   passage tant qu'il reste des pronostics à enregistrer (12 par passage au maximum) ;
-// - une fois par heure (le passage de la première minute 00-14) : balayage d'enregistrement (filet de sécurité) puis résolution
-//   des résultats. Aucune écriture n'est nécessaire pour cadencer (pas de compteur à écrire) : les écritures KV sont comptées.
+// - une fois par heure (le passage de la première minute 00-14) : balayage d'enregistrement (filet de sécurité) ; à chaque passage :
+//   résolution des résultats (dès 100 min après le coup d'envoi, uniquement pour les matchs « terminés »). Aucune écriture n'est nécessaire pour cadencer (pas de compteur à écrire) : les écritures KV sont comptées.
 export async function cycle(env,D,now){
   if (env.PRONOS_OFF) return {off:true};      // interrupteur d'urgence (variable Cloudflare) : aucune lecture ni écriture de pronostic
   const heure = new Date(now).getUTCMinutes() < 15;          // un seul passage par heure (cron */15) : cadence sans aucune écriture
@@ -83,7 +83,7 @@ export async function cycle(env,D,now){
     out.rec = await enregistrer(env,D,now);
     if (nouveau && out.rec < MAX_PAR_PASSE) await env.FOOT.put("lastrec",JSON.stringify(cr.t));
   }
-  if (heure && (out.rec === undefined || out.rec < MAX_PAR_PASSE)) out.res = await resoudre(env,D,now);
+  if (out.rec === undefined || out.rec < MAX_PAR_PASSE) out.res = await resoudre(env,D,now);      // à chaque passage : le résultat est inscrit dès que la source indique « terminé »
   return out;
 }
 
@@ -108,7 +108,7 @@ export async function resoudre(env,D,now){
   const G = await chargerGroupes(env); if (!G.size) return 0;
   const done = new Set((await listAll(env,"pres:")).map(k => k.name.slice(5)));
   const pend = [], vus = new Set();
-  G.forEach(g => { const r = versionRetenue(g.versions,g.versions[0].ko); if (r && !done.has(g.id) && !vus.has(g.id) && Date.parse(r.ko) + 3*3600e3 < now && Date.parse(r.ko) + DELAI_MAX > now) { vus.add(g.id); pend.push(r); } });
+  G.forEach(g => { const r = versionRetenue(g.versions,g.versions[0].ko); if (r && !done.has(g.id) && !vus.has(g.id) && Date.parse(r.ko) + DELAI_RES < now && Date.parse(r.ko) + DELAI_MAX > now) { vus.add(g.id); pend.push(r); } });
   if (!pend.length) return 0;
   const day = t => new Date(t).toISOString().slice(0,10), run = nouveauRun(now); let n = 0;
   for (const code of [...new Set(pend.map(m => m.lc))].slice(0,3)) {
