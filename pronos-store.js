@@ -151,7 +151,7 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
           const pr = pronostiquer(x,m); if (!pr) continue;
           const g = G.get(m + ":" + pr.id);
           const fr = fraicheur(s.t,now);
-          up.push(Object.assign({},pr,{m,lc:l[0],lg:l[1],st:s.t,age:fr.age,fraicheur:fr.niveau,initial:g?g.versions[0]:null,nver:g?g.versions.length:0}));
+          up.push(Object.assign({},pr,{m,lc:l[0],lg:l[1],st:s.t,hc:x.hc || null,ac:x.ac || null,em:s.emblem || null,age:fr.age,fraicheur:fr.niveau,initial:g?g.versions[0]:null,nver:g?g.versions.length:0}));
         }
       }
     }
