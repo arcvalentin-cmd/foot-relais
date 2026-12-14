@@ -1,5 +1,5 @@
 // Stockage et tâches des PRONOSTICS (relais). Module INDÉPENDANT du moteur Value : il n'importe rien de worker.js ni de lib.js,
-// n'écrit que sous les préfixes pr:, pres:, plog:, pconf: (et la clé lastrec), ne lit que les instantanés d'analyse déjà collectés
+// n'écrit que sous les préfixes pr:, pres:, plog:, pconf: (et les clés lastrec et pact, cette dernière = compteur de la collecte manuelle), ne lit que les instantanés d'analyse déjà collectés
 // (donc aucun crédit The Odds API en plus) et n'a aucune route de suppression ni de modification.
 //   pr:<marché>:<id>:v<n>  pronostic figé. v1 = avis initial. Une correction crée v2, v3… (jamais d'écrasement).
 //   pres:<id>              résultat réel du match (score), écrit une seule fois.
@@ -133,9 +133,41 @@ export async function resoudre(env,D,now){
   return n;
 }
 
+/* ---------- collecte manuelle depuis Pronos IA (bouton « Collecter les cotes ») ----------
+   Lance la MÊME analyse que « Tout actualiser » de Foot Analyst (D.analyse = analyseLeague du relais, manual=true), ligue par ligue.
+   Garde-fous côté relais : crédits restants ≥ 50, 30 min minimum entre deux lancements, 3 lancements par jour (jour UTC),
+   et chaque ligue n'est acceptée que dans les 15 min qui suivent l'étape « debut ». Seule écriture propre : la clé pact (compteur).
+   Aucun pronostic n'est modifié ; l'étape « fin » ne fait qu'enregistrer les nouveaux matchs (enregistrer, insert-only). */
+const ACT_ATTENTE = 30*60e3, ACT_FENETRE = 15*60e3, ACT_MAX_JOUR = 3, ACT_CREDITS_MIN = 50;
+async function actualiser(url,request,env,D,json){
+  if (request.method !== "POST") return json({error:"méthode non autorisée : utiliser POST"},405);
+  if (typeof D.analyse !== "function") return json({error:"collecte indisponible"},501);
+  const now = Date.now(), jour = new Date(now).toISOString().slice(0,10), st = await kget(env,"pact",{}), etape = url.searchParams.get("etape"), code = url.searchParams.get("code");
+  if (etape === "debut") {
+    const cr = await kget(env,"credits",null);
+    if (cr && cr.rem != null && cr.rem < ACT_CREDITS_MIN) return json({refus:"credits",rem:cr.rem,message:"Crédits The Odds API trop bas ("+cr.rem+" restants) : collecte manuelle bloquée par sécurité."});
+    if (st.last && now - st.last < ACT_ATTENTE) { const m = Math.ceil((ACT_ATTENTE - (now - st.last))/60000); return json({refus:"attente",message:"Une collecte vient d’être lancée. Réessaie dans "+m+" min.",reste_min:m}); }
+    const n = st.jour === jour ? (st.n || 0) : 0;
+    if (n >= ACT_MAX_JOUR) return json({refus:"quota",message:"Limite de "+ACT_MAX_JOUR+" collectes manuelles par jour atteinte. Les collectes automatiques continuent (vers 7 h et 19 h)."});
+    await env.FOOT.put("pact",JSON.stringify({last:now,jour,n:n+1,ouvert:now}));
+    return json({ok:true,ligues:D.LG.map(l => [l[0],l[1]]),rem:cr ? cr.rem : null,restantes_aujourdhui:ACT_MAX_JOUR - n - 1});
+  }
+  if (!st.ouvert || now - st.ouvert > ACT_FENETRE) return json({refus:"session",message:"Aucune collecte en cours : relance depuis le bouton."},403);
+  if (etape === "fin") {
+    const rec = await enregistrer(env,D,now);
+    await env.FOOT.put("pact",JSON.stringify(Object.assign({},st,{ouvert:0})));
+    return json({ok:true,enregistres:rec});
+  }
+  const lg = code && D.LG.filter(l => l[0] === code)[0];
+  if (!lg) return json({error:"compétition inconnue"},400);
+  try { const r = await D.analyse(env,lg,true); return json({code,ok:true,res:r}); }
+  catch(e) { return json({code,ok:false,erreur:String(e.message || e)}); }
+}
+
 /* ---------- routes HTTP (toutes en lecture, sauf la création de version corrective) ---------- */
 export async function routePronos(p,url,request,env,D,json,lectureSeule){
   if (env.PRONOS_OFF && p.startsWith("/api/pronos")) return json({error:"Pronos IA désactivé (interrupteur PRONOS_OFF)"},503);
+  if (p === "/api/pronos/actualiser") return actualiser(url,request,env,D,json);      // seule route d'écriture ouverte au jeton Pronos IA : lance la collecte existante, avec garde-fous
   if (lectureSeule && request.method !== "GET") return json({error:"ce code d'accès est en lecture seule"},405);
   // Dès que PRONOS_TOKEN est défini (et distinct), APP_TOKEN n'ouvre plus la LECTURE des pronostics : il ne garde que la correction
   // (POST /api/pronos/version, réservée à l'administrateur) et les tâches /api/run. La lecture passe par PRONOS_TOKEN.

@@ -366,7 +366,7 @@ async function liveTask(env,now){
   }
   await kput(env,"live",live); return {live:n,finished:fin};
 }
-const PD = {LG,HORIZON,fd,nsim};      // dépendances fournies au module des pronostics (indépendant du moteur Value)
+const PD = {LG,HORIZON,fd,nsim,analyse:analyseLeague};      // dépendances fournies au module des pronostics (indépendant du moteur Value)
 async function tick(env){
   const now = Date.now(), day = new Date(now).toISOString().slice(0,10);
   let q = await kget(env,"queue",{day:"",todo:[]});
