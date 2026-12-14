@@ -4,6 +4,7 @@
 //   pr:<marché>:<id>:v<n>  pronostic figé. v1 = avis initial. Une correction crée v2, v3… (jamais d'écrasement).
 //   pres:<id>              résultat réel du match (score), écrit une seule fois.
 // D = dépendances fournies par le relais : {LG, HORIZON, fd, nsim}.
+import {contexteMatch} from "./contexte.js";
 import {pronostiquer, enregistrement, metaPron, cleStockage, lireCle, versionRetenue, issue, issueMarche, fraicheur, FRAICH, MARCHES, NIVEAUX, PRONOS_VERSION, FIAB, STATUT_FIABILITE} from "./pronos.js";
 
 const MAX_PAR_PASSE = 12, DELAI_MAX = 7*864e5, DELAI_RES = 100*60e3;     // DELAI_MAX : au-delà de 7 jours sans résultat on ne réessaie plus (match reporté…), signalé par l'audit ; DELAI_RES : 1re recherche du résultat 100 min après le coup d'envoi (la source ne renvoie que les matchs « terminés »), puis à chaque passage
@@ -164,6 +165,19 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
     G.forEach(g => { const r = versionRetenue(g.versions,g.versions[0].ko); if (r) out.push(Object.assign({},r,{nver:g.versions.length})); });
     out.sort((a,b) => Date.parse(b.ko) - Date.parse(a.ko));
     return json({version:PRONOS_VERSION,seuils:FIAB,statutFiabilite:STATUT_FIABILITE,marches:MARCHES,records:out,res});
+  }
+  if (p === "/api/pronos/contexte") {         // INFORMATION D'AFFICHAGE : forme, buts, classement. Lecture seule, déjà stocké, aucun appel externe ; n'influence ni pronostic ni statistique
+    const now = Date.now(), out = {}; let t = 0;
+    for (const l of D.LG) {
+      if (l[0] === "CL") continue;            // pas de classement de championnat en coupe d'Europe
+      const [s,c] = await Promise.all([kget(env,"snap:" + l[0],null),kget(env,"res:" + l[0],null)]); if (!s || !Array.isArray(s.events) || !c) continue;
+      if (c.t > t) t = c.t;
+      for (const x of s.events) {
+        const ko = Date.parse(x.e.commence_time); if (!(ko > now && ko < now + D.HORIZON)) continue;
+        const cx = contexteMatch(c,x.e.home_team,x.e.away_team,D.nsim); if (cx) out[x.e.id] = cx;
+      }
+    }
+    return json({t,info:"contexte d'affichage : non utilisé dans le pronostic, la fiabilité ni les statistiques",matchs:out});
   }
   if (p === "/api/pronos/audit") return json(await auditer(env,Date.now()));
   if (p === "/api/pronos/one") {
