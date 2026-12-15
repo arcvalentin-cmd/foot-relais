@@ -1,5 +1,6 @@
 // Stockage et tâches des PRONOSTICS (relais). Module INDÉPENDANT du moteur Value : il n'importe rien de worker.js ni de lib.js,
-// n'écrit que sous les préfixes pr:, pres:, plog:, pconf: (et les clés lastrec, pact = compteur de la collecte manuelle, pcq = file des coupes, snap:X… = instantanés des coupes, jamais lus par le moteur Value), ne lit que les instantanés d'analyse déjà collectés
+// n'écrit que sous les préfixes pr:, pres:, plog:, pconf: (et les clés lastrec, pact = compteur de la collecte manuelle, pcq = file des coupes, snap:X… = instantanés des coupes, jamais lus par le moteur Value ;
+// credits = compteur de crédits The Odds API, PARTAGÉ avec le moteur Value : mis à jour seulement par majCredits, voir plus bas), ne lit que les instantanés d'analyse déjà collectés
 // (donc aucun crédit The Odds API en plus) et n'a aucune route de suppression ni de modification.
 //   pr:<marché>:<id>:v<n>  pronostic figé. v1 = avis initial. Une correction crée v2, v3… (jamais d'écrasement).
 //   pres:<id>              résultat réel du match (score), écrit une seule fois.
@@ -210,7 +211,24 @@ export async function resoudre(env,D,now){
 export const COUPES = [["XCDR","Copa del Rey","Copa del Rey","copadelrey"],["XEFL","EFL Cup","EFL Cup","eflcup"],["XCIT","Coppa Italia","Coppa Italia","coppaitalia"],["XCDF","Coupe de France","Coupe de France","coupedefrance"],["XDFB","DFB-Pokal","DFB-Pokal","dfbpokal"]];
 const LGP = D => D.LG.concat(COUPES.map(c => [c[0],c[1],null,true]));      // championnats + coupes (lecture / affichage)
 const OD_URL = "https://api.the-odds-api.com/v4";
-async function getJ(u){ try { const r = await fetch(u); let j = null; try { j = await r.json(); } catch(e) {} return {ok:r.ok,status:r.status,json:j}; } catch(e) { return {ok:false,status:0,json:null}; } }
+async function getJ(u){ try { const r = await fetch(u); let j = null; try { j = await r.json(); } catch(e) {} return {ok:r.ok,status:r.status,json:j,rem:r.headers && typeof r.headers.get === "function" ? r.headers.get("x-requests-remaining") : null}; } catch(e) { return {ok:false,status:0,json:null,rem:null}; } }
+/* ---------- compteur de crédits The Odds API (clé « credits », même format que le moteur Value : {rem, t}) ----------
+   Mis à jour après chaque relevé de cotes d'une coupe (la requête qui consomme le crédit), comme pour les championnats. Règles :
+   1. valeur lue dans l'en-tête x-requests-remaining : nombre ≥ 0 écrit en chiffres, sinon IGNORÉE (absente, vide, texte, négative…) ;
+   2. jamais une lecture plus ancienne (ou de même heure) que le compteur enregistré ;
+   3. une HAUSSE n'est acceptée que si le compteur enregistré a plus d'une heure (renouvellement mensuel du forfait) : pendant l'heure qui suit
+      une lecture, le solde ne peut que baisser, donc une valeur plus haute serait une lecture périmée → on garde la plus basse (prudent pour les garde-fous) ;
+   4. un compteur enregistré illisible peut être remplacé par une lecture valide. Aucun autre champ, aucune autre clé n'est touché. */
+const HAUSSE_APRES = 60*60e3;
+export function lireCompteur(h){ if (h == null) return null; const x = String(h).trim(); if (!/^\d+(\.\d+)?$/.test(x)) return null; const n = Number(x); return Number.isFinite(n) && n >= 0 && n < 1e9 ? n : null; }
+export function nouveauCompteur(ancien,rem,t){
+  if (rem == null || !(t > 0)) return null;
+  if (!ancien || typeof ancien.rem !== "number" || !Number.isFinite(ancien.rem) || !(ancien.t > 0)) return {rem,t};
+  if (!(t > ancien.t)) return null;
+  if (rem > ancien.rem && t - ancien.t < HAUSSE_APRES) return null;
+  return {rem,t};
+}
+async function majCredits(env,entete,t){ const rem = lireCompteur(entete); if (rem == null) return false; const n = nouveauCompteur(await kget(env,"credits",null),rem,t); if (!n) return false; await env.FOOT.put("credits",JSON.stringify(n)); return true; }
 const normCp = x => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 export const cleCoupe = (sports,titre) => {      // titre exact d'abord ; sinon titre contenu dans celui de la source, ou identifiant de la clé (ex. soccer_spain_copa_del_rey)
   if (!Array.isArray(sports)) return null;
@@ -234,6 +252,7 @@ export async function collecterCoupe(env,D,code,now,manuel){
   if (!ev.json.some(e => { const t = Date.parse(e.commence_time); return t > now && t < lim; })) { await env.FOOT.put("snap:" + code,JSON.stringify({t:now,name:cp[1],events:[],cle})); return {events:0}; }
   const od = await getJ(OD_URL + "/sports/" + cle + "/odds/?bookmakers=" + D.BK + "&markets=h2h&oddsFormat=decimal&apiKey=" + env.ODDS_KEY), tc = Date.now();
   if (!od.ok || !Array.isArray(od.json)) return {erreur:"cotes : " + od.status};
+  await majCredits(env,od.rem,tc);      // compteur renvoyé par The Odds API pour ce relevé (le seuil 100 / 50 ci-dessus le lira au prochain appel)
   const out = []; let lus = 0, sansAnalyse = 0; const ecartes = [];
   for (const e of od.json) { const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue; lus++; const a = D.analyseCote(e); if (!a) { sansAnalyse++; if (ecartes.length < 20) ecartes.push({h:e.home_team,a:e.away_team,ko:e.commence_time,bk:(e.bookmakers || []).filter(x => (x.markets || []).some(m => m.key === "h2h")).map(x => x.key)}); continue; } out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:null,d:null,hc:null,ac:null}); }
   await env.FOOT.put("snap:" + code,JSON.stringify({t:tc,name:cp[1],events:out,cle,lus,sansAnalyse,ecartes}));

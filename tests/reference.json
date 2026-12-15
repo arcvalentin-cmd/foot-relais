@@ -337,6 +337,99 @@
    "niveau": "modérée"
   }
  ],
+ "compteur_credits_coupes": [
+  [
+   "en-tête valide",
+   {
+    "rem": 287,
+    "t": 1797676200000
+   }
+  ],
+  [
+   "en-tête absent",
+   {
+    "rem": 300,
+    "t": 1797669000000
+   }
+  ],
+  [
+   "en-tête vide",
+   {
+    "rem": 300,
+    "t": 1797669000000
+   }
+  ],
+  [
+   "texte",
+   {
+    "rem": 300,
+    "t": 1797669000000
+   }
+  ],
+  [
+   "négatif",
+   {
+    "rem": 300,
+    "t": 1797669000000
+   }
+  ],
+  [
+   "notation scientifique",
+   {
+    "rem": 300,
+    "t": 1797669000000
+   }
+  ],
+  [
+   "infini",
+   {
+    "rem": 300,
+    "t": 1797669000000
+   }
+  ],
+  [
+   "avec unité",
+   {
+    "rem": 300,
+    "t": 1797669000000
+   }
+  ],
+  [
+   "lecture plus ancienne que le compteur",
+   {
+    "rem": 300,
+    "t": 1797676260000
+   }
+  ],
+  [
+   "hausse 10 min après",
+   {
+    "rem": 300,
+    "t": 1797675600000
+   }
+  ],
+  [
+   "renouvellement du forfait",
+   {
+    "rem": 500,
+    "t": 1797676200000
+   }
+  ],
+  [
+   "compteur enregistré illisible",
+   {
+    "rem": 250,
+    "t": 1797676200000
+   }
+  ],
+  [
+   "aucun compteur",
+   {
+    "rem": 420,
+    "t": 1797676200000
+   }
+  ]
+ ],
  "contexte": {
   "info": "contexte d'affichage : non utilisé dans le pronostic, la fiabilité ni les statistiques",
   "matchs": {
@@ -742,8 +835,8 @@
  ],
  "ecran_pronostics": {
   "credits": {
-   "rem": 499,
-   "t": 1797325200000
+   "rem": 497,
+   "t": 1797327900000
   },
   "sansCotes": [
    {

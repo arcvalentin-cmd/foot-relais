@@ -384,6 +384,69 @@ if (existsSync(SITE)) {
     writeFileSync(join(D,"pronos.json"),JSON.stringify(up.j)); writeFileSync(join(D,"contexte.json"),JSON.stringify(ctx.j)); writeFileSync(join(D,"history.json"),JSON.stringify(hist.j)); writeFileSync(join(D,"etat.json"),JSON.stringify(Object.assign({},ETAT,{relais:Object.assign({},ETAT.relais,{version:{id:"2a4edd44-0000-4000-8000-000000000000",tag:null,date:"2026-12-15T10:20:00.000Z"},commit:null})}))); } }
 
 /* =========================================================================
+   5 bis. COMPTEUR DE CRÉDITS après une collecte de COUPE (clé « credits », partagée avec le moteur Value)
+   Base et réseau isolés : chaque cas part d'un compteur connu et d'une réponse The Odds API choisie.
+   ========================================================================= */
+{ const analyseCote = vm.runInNewContext(morceaux.FR + "\n" + morceaux.analyse + "\nanalyse;",{}), fetchScenario = globalThis.fetch;
+  const ko = new Date(H.t + 30*3600e3).toISOString(), lu = new Date(H.t - 5*60e3).toISOString();
+  const cote = (key,title,o) => ({key,title,last_update:lu,markets:[{key:"h2h",last_update:lu,outcomes:[{name:"Real Madrid",price:o[0]},{name:"Draw",price:o[1]},{name:"Talavera",price:o[2]}]}]});
+  const evt = {id:"cdr-test",sport_key:"soccer_spain_copa_del_rey",commence_time:ko,home_team:"Real Madrid",away_team:"Talavera",bookmakers:[cote("pinnacle","Pinnacle",[1.1,10,23]),cote("betclic_fr","Betclic",[1.08,9,20]),cote("winamax_fr","Winamax",[1.09,9.5,21]),cote("unibet_fr","Unibet",[1.08,9,19])]};
+  const D2 = {LG:[],HORIZON:72*3600e3,nsim:() => 0,analyseCote,BK:"pinnacle,betclic_fr,winamax_fr,unibet_fr,netbet_fr,pmu_fr"};
+  // entete : valeur de x-requests-remaining (undefined = en-tête absent) ; renvoie {res, credits après, nombre d'appels /odds}
+  const collecter = async (avant,entete,{manuel=false,code="XCDR",decalage=0}={}) => {
+    const K = fauxKV(), e = {FOOT:K,ODDS_KEY:"cle"}; let appelsOdds = 0;
+    if (avant !== undefined) await K.put("credits",typeof avant === "string" ? avant : JSON.stringify(avant));
+    globalThis.fetch = async u => { const url = new URL(String(u)), p = url.pathname;
+      if (p === "/v4/sports") return new Response(JSON.stringify([{key:"soccer_spain_copa_del_rey",title:"Copa del Rey",active:true},{key:"soccer_france_coupe_de_france",title:"Coupe de France",active:true}]));
+      if (/\/events$/.test(p)) return new Response(JSON.stringify([{id:evt.id,commence_time:ko,home_team:evt.home_team,away_team:evt.away_team}]));
+      if (/\/odds\/?$/.test(p)) { appelsOdds++; return new Response(JSON.stringify([evt]),{headers:entete === undefined ? {} : {"x-requests-remaining":entete}}); }
+      throw new Error("appel non prévu " + p); };
+    try { H.t += decalage; const res = await PS.collecterCoupe(e,D2,code,H.t,manuel); return {res,apres:K.M.has("credits") ? K.M.get("credits").v : null,appelsOdds,K}; }
+    finally { H.t -= decalage; globalThis.fetch = fetchScenario; }
+  };
+  const lire = x => { try { return JSON.parse(x); } catch(e) { return null; } };
+  const ancien = {rem:300,t:H.t - 2*3600e3}, ancienTxt = JSON.stringify(ancien), C = [];
+  let r = await collecter(ancien,"287"); C.push(["en-tête valide",r.apres]);
+  verif("Crédits (coupe) : en-tête valide → compteur mis à jour avec la valeur renvoyée et l'heure de la réponse",(lire(r.apres) || {}).rem === 287 && (lire(r.apres) || {}).t === H.t && r.appelsOdds === 1,r.apres);
+  for (const [nom,ent] of [["en-tête absent",undefined],["en-tête vide",""],["texte","abc"],["négatif","-5"],["notation scientifique","1e3"],["infini","Infinity"],["avec unité","287 crédits"]]) {
+    r = await collecter(ancien,ent); C.push([nom,r.apres]);
+    verif("Crédits (coupe) : " + nom + " → compteur valide conservé à l'identique",r.apres === ancienTxt,r.apres);
+  }
+  r = await collecter({rem:300,t:H.t + 60e3},"280"); C.push(["lecture plus ancienne que le compteur",r.apres]);
+  verif("Crédits (coupe) : lecture plus ancienne que le compteur enregistré → ignorée",(lire(r.apres) || {}).rem === 300);
+  r = await collecter({rem:300,t:H.t - 10*60e3},"310"); C.push(["hausse 10 min après",r.apres]);
+  verif("Crédits (coupe) : hausse dans l'heure (lecture périmée) → la valeur la plus basse est gardée, jamais de remontée",(lire(r.apres) || {}).rem === 300);
+  r = await collecter({rem:120,t:H.t - 3*864e5},"500"); C.push(["renouvellement du forfait",r.apres]);
+  verif("Crédits (coupe) : hausse plus d'une heure après (renouvellement du forfait) → acceptée",(lire(r.apres) || {}).rem === 500);
+  r = await collecter('{"rem":null,"t":5}',"250"); C.push(["compteur enregistré illisible",r.apres]);
+  verif("Crédits (coupe) : compteur enregistré illisible → remplacé par une lecture valide",(lire(r.apres) || {}).rem === 250);
+  r = await collecter(undefined,"420"); C.push(["aucun compteur",r.apres]);
+  verif("Crédits (coupe) : aucun compteur enregistré → créé avec la lecture valide",(lire(r.apres) || {}).rem === 420);
+  // seuils de sécurité, avec le compteur ACTUALISÉ
+  r = await collecter({rem:99,t:H.t - 3600e3},"95");
+  verif("Seuil coupe automatique : 99 crédits → aucun relevé payant",r.res.saute === "crédits" && r.appelsOdds === 0,JSON.stringify(r.res));
+  r = await collecter({rem:100,t:H.t - 3600e3},"96");
+  verif("Seuil coupe automatique : 100 crédits → relevé fait",r.res.events === 1 && r.appelsOdds === 1);
+  { const K = r.K, e = {FOOT:K,ODDS_KEY:"cle"}; let n = 0;
+    globalThis.fetch = async u => { const p = new URL(String(u)).pathname; if (/\/odds\/?$/.test(p)) n++; return new Response(p === "/v4/sports" ? JSON.stringify([{key:"soccer_france_coupe_de_france",title:"Coupe de France",active:true}]) : "[]"); };
+    try { const r2 = await PS.collecterCoupe(e,D2,"XCDF",H.t + 60e3,false); verif("Seuil coupe automatique : le compteur actualisé (96) bloque la coupe suivante",r2.saute === "crédits" && r2.rem === 96 && n === 0,JSON.stringify(r2)); }
+    finally { globalThis.fetch = fetchScenario; } }
+  r = await collecter({rem:50,t:H.t - 3600e3},"49",{manuel:true});
+  verif("Seuil collecte manuelle (coupe) : 50 crédits → relevé fait, compteur actualisé à 49",r.res.events === 1 && (lire(r.apres) || {}).rem === 49);
+  r = await collecter({rem:49,t:H.t - 3600e3},"40",{manuel:true});
+  verif("Seuil collecte manuelle (coupe) : 49 crédits → aucun relevé payant",r.res.saute === "crédits" && r.appelsOdds === 0);
+  { const K = fauxKV(), e = Object.assign({},env,{FOOT:K}); await K.put("credits",JSON.stringify({rem:49,t:H.t}));
+    const d = await W.fetch(new Request("https://relais.test/api/pronos/actualiser?etape=debut",{method:"POST",headers:{Origin:ORIGIN,"X-Token":env.PRONOS_TOKEN}}),e), j = await d.json();
+    verif("Seuil bouton « Collecter les cotes » : 49 crédits dans le compteur → refusé",j.refus === "credits" && j.rem === 49,JSON.stringify(j)); }
+  // moteur Value : il lit la même clé, au même format ; son garde-fou réagit au compteur actualisé par une coupe
+  { const K = fauxKV(), e = Object.assign({},env,{FOOT:K}); await K.put("credits",JSON.stringify({rem:5,t:H.t}));
+    const d = await W.fetch(new Request("https://relais.test/api/run?task=analyse&code=FL1",{method:"POST",headers:{Origin:ORIGIN,"X-Token":env.APP_TOKEN}}),e), j = await d.json();
+    verif("Moteur Value : son garde-fou lit le même compteur (5 crédits → analyse refusée, comportement d'origine)",d.status === 500 && /presque épuisés \(5 restants\)/.test(j.error || ""),JSON.stringify(j)); }
+  verif("Crédits : seul pronos-store.js (fonction majCredits) peut écrire « credits » côté Pronos IA",(readFileSync(join(RACINE,"pronos-store.js"),"utf8").match(/put\("credits"/g) || []).length === 1);
+  PHOTO.compteur_credits_coupes = C.map(([n,v]) => [n,v && JSON.parse(v)]);
+}
+
+/* =========================================================================
    6. RÉSEAU ET CRÉDITS
    ========================================================================= */
 PHOTO.reseau = {credits_odds:NET.credits,appels:NET.appels.reduce((o,x) => { o[x] = (o[x] || 0) + 1; return o; },{})};
