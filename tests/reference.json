@@ -2131,6 +2131,98 @@
   "fl1-psg-nan",
   "fl1-ren-nic"
  ],
+ "etat_production": {
+  "audit": {
+   "anomalies": 0,
+   "ok": true,
+   "pronostics": 11,
+   "resultats": 10,
+   "t": 1797676200000,
+   "types": []
+  },
+  "collectes": [
+   {
+    "code": "FL1",
+    "matchs": 0,
+    "nom": "Ligue 1",
+    "t": 1797670800000
+   },
+   {
+    "code": "PL",
+    "matchs": 0,
+    "nom": "Premier League",
+    "t": 1797670800000
+   },
+   {
+    "code": "PD",
+    "matchs": 0,
+    "nom": "Liga",
+    "t": 1797670800000
+   },
+   {
+    "code": "SA",
+    "matchs": 0,
+    "nom": "Serie A",
+    "t": 1797670800000
+   },
+   {
+    "code": "BL1",
+    "matchs": 0,
+    "nom": "Bundesliga",
+    "t": 1797671700000
+   },
+   {
+    "code": "CL",
+    "matchs": 0,
+    "nom": "Ligue des champions",
+    "t": 1797671700000
+   },
+   {
+    "code": "XCDR",
+    "matchs": 0,
+    "nom": "Copa del Rey",
+    "t": 1797670800000
+   },
+   {
+    "code": "XEFL",
+    "matchs": null,
+    "nom": "EFL Cup",
+    "t": null
+   },
+   {
+    "code": "XCIT",
+    "matchs": 0,
+    "nom": "Coppa Italia",
+    "t": 1797672600000
+   },
+   {
+    "code": "XCDF",
+    "matchs": 0,
+    "nom": "Coupe de France",
+    "t": 1797673500000
+   },
+   {
+    "code": "XDFB",
+    "matchs": null,
+    "nom": "DFB-Pokal",
+    "t": null
+   }
+  ],
+  "credits": {
+   "rem": 496,
+   "t": 1797336000000
+  },
+  "passage": {
+   "erreurs": [],
+   "t": 1797675300000
+  },
+  "relais": {
+   "commit": null,
+   "pronos": "p1.1",
+   "version": null
+  },
+  "t": 1797676200000
+ },
  "fraicheur_cotes": [
   {
    "cas": "fraîches",

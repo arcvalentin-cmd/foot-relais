@@ -274,6 +274,18 @@ verif("Résultats : coupe à score incohérent → reste en attente",!hist.j.res
 const audit = await lirePronos("/api/pronos/audit");
 PHOTO.audit = {ok:audit.j.ok,anomalies:audit.j.anomalies,informations:audit.j.informations,pronostics:audit.j.pronostics,resultats:audit.j.resultats};
 verif("Audit : aucune anomalie (doublon, version manquante, chevauchement)",audit.j.ok === true,JSON.stringify(audit.j.anomalies));
+// --- état de production (lecture seule)
+let ETAT = null;
+{ const n0 = KV.ecritures.length, e1 = await lirePronos("/api/pronos/etat");
+  ETAT = e1.j;
+  verif("État de production : lisible avec le code Pronos IA, sans aucune écriture",e1.s === 200 && KV.ecritures.length === n0,"statut " + e1.s + ", écritures " + (KV.ecritures.length - n0));
+  verif("État de production : version et commit « indisponibles » quand Cloudflare ne les fournit pas (rien d'inventé)",e1.j.relais.version === null && e1.j.relais.commit === null);
+  verif("État de production : dernier passage, crédits, audit et collectes présents avec leur heure",e1.j.passage && e1.j.passage.t > 0 && e1.j.credits && typeof e1.j.credits.rem === "number" && e1.j.credits.t > 0 && e1.j.audit.ok === true && e1.j.collectes.length === 11 && e1.j.collectes.every(c => c.t === null || c.t > 0));
+  verif("État de production : une compétition jamais relevée est « indisponible », pas « 0 »",e1.j.collectes.some(c => c.t === null && c.matchs === null));
+  env.CF_VERSION_METADATA = {id:"2a4edd44-0000-4000-8000-000000000000",tag:"",timestamp:"2026-12-15T10:20:00.000Z"}; env.COMMIT = "c0ffee1234567890c0ffee1234567890c0ffee12";
+  const e2 = await lirePronos("/api/pronos/etat"); delete env.CF_VERSION_METADATA; delete env.COMMIT;
+  verif("État de production : version Cloudflare et commit transmis tels quels quand ils existent",e2.j.relais.version && e2.j.relais.version.id === "2a4edd44-0000-4000-8000-000000000000" && e2.j.relais.version.date === "2026-12-15T10:20:00.000Z" && e2.j.relais.commit === "c0ffee1234567890c0ffee1234567890c0ffee12");
+  PHOTO.etat_production = e1.j; }
 { const jr = await api("/api/journal",{jeton:env.APP_TOKEN});
   PHOTO.moteur_value_suivi = jr.j.suivi; }
 
@@ -293,30 +305,52 @@ if (existsSync(SITE)) {
   const fs = [0,12*3600e3,12*3600e3 + 1,30*3600e3,30*3600e3 + 1].map(x => sb.fraich({st:H.t - x}).n), fb = [0,12*3600e3,12*3600e3 + 1,30*3600e3,30*3600e3 + 1].map(x => PR.fraicheur(H.t - x,H.t).niveau);
   verif("Site : l'état des cotes (actuelle / ancienne / périmée) = celui du relais",JSON.stringify(fs) === JSON.stringify(fb),fs + " ≠ " + fb);
   verif("Site : un seul taux de réussite, championnats et coupes mélangés",R.some(r => /^X/.test(r.lc)) && bSite.global.n === items.filter(i => i.res).length);
-  // rendu RÉEL de l'onglet Historique (navigateur sans écran) : ancien pronostic affiché avec sa cote d'origine, nouveaux avec la cote Betclic / Winamax
+  // rendu RÉEL du site (navigateur sans écran), réseau simulé : regles = code JS qui peut répondre à une adresse avant les réponses par défaut
   const CHROME = [process.env.CHROME,"/usr/bin/google-chrome","/usr/bin/chromium","/usr/bin/chromium-browser"].filter(Boolean).find(x => existsSync(x));
-  if (!CHROME) NONFAIT.push("Affichage réel de l'Historique : aucun navigateur Chrome/Chromium trouvé (variable CHROME pour en indiquer un)");
-  else {
-    const D = mkdtempSync(join(tmpdir(),"pronos-site-")), donnees = {pronos:up.j,history:hist.j,contexte:ctx.j};
+  const afficher = (donnees,regles,fin) => {
+    const D = mkdtempSync(join(tmpdir(),"pronos-site-"));
     const inj = "<script>(function(){var T=" + H.t + ",D=" + JSON.stringify(donnees).replace(/</g,"\\u003c") + ";Date.now=function(){return T};try{localStorage.setItem('pl_tok','test')}catch(e){}" +
-      "window.fetch=function(u){u=String(u);var k=u.indexOf('/api/pronos/history')>-1?'history':(u.indexOf('/api/pronos/contexte')>-1?'contexte':'pronos');return Promise.resolve(new Response(JSON.stringify(D[k]),{status:200,headers:{'Content-Type':'application/json'}}))};" +
-      "addEventListener('load',function(){setTimeout(function(){TAB='histo';render()},300)})})();</script>";
+      "var rep=function(o){return Promise.resolve(new Response(typeof o==='string'?o:JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}}))};" +
+      "window.fetch=function(u){u=String(u&&u.url||u);" + (regles || "") + "var k=u.indexOf('/api/pronos/history')>-1?'history':(u.indexOf('/api/pronos/contexte')>-1?'contexte':'pronos');return rep(D[k])};" +
+      "addEventListener('load',function(){setTimeout(function(){" + fin + "},300)})})();</script>";
     writeFileSync(join(D,"index.html"),html.replace("<script>",inj + "<script>"));
     let dom = "";
-    try { dom = execFileSync(CHROME,["--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--disable-component-update","--disable-features=Translate,OptimizationHints,MediaRouter","--blink-settings=imagesEnabled=false","--virtual-time-budget=4000","--dump-dom","file://" + join(D,"index.html")],{encoding:"utf8",timeout:60000,stdio:["ignore","pipe","ignore"]}); } catch(e) { dom = ""; }
-    if (!dom) NONFAIT.push("Affichage réel de l'Historique : le navigateur n'a rien renvoyé");
+    try { dom = execFileSync(CHROME,["--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--disable-component-update","--disable-features=Translate,OptimizationHints,MediaRouter","--blink-settings=imagesEnabled=false","--virtual-time-budget=5000","--dump-dom","file://" + join(D,"index.html")],{encoding:"utf8",timeout:60000,stdio:["ignore","pipe","ignore"]}); } catch(e) { dom = ""; }
+    return dom ? dom.replace(/<[^>]+>/g," ").replace(/&nbsp;|\u202f|\u00a0/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ") : null;
+  };
+  if (!CHROME) NONFAIT.push("Affichage réel du site (Historique, État de production) : aucun navigateur Chrome/Chromium trouvé (variable CHROME pour en indiquer un)");
+  else {
+    const texte = afficher({pronos:up.j,history:hist.j,contexte:ctx.j},"","TAB='histo';render()");
+    if (!texte) NONFAIT.push("Affichage réel de l'Historique : le navigateur n'a rien renvoyé");
     else {
-      const texte = dom.replace(/<[^>]+>/g," ").replace(/&nbsp;|\u202f|\u00a0/g," ").replace(/\s+/g," ");
       verif("Site, Historique affiché : l'ancien pronostic montre sa cote d'origine (1,95), sans bookmaker ajouté",/Victoire Lyon · modérée · 49 % · cote 1,95 ✓ 2-1/.test(texte),(texte.match(/Victoire Lyon[^✓✗]{0,60}/) || ["(introuvable)"])[0]);
       verif("Site, Historique affiché : les nouveaux pronostics montrent la cote Betclic / Winamax enregistrée",/Victoire AS Monaco · faible · 49 % · cote 1,88 Winamax/.test(texte),(texte.match(/Victoire AS Monaco · faible[^✓✗]{0,40}/) || ["(introuvable)"])[0]);      // Monaco – Lille : meilleure cote française = Unibet 2,30, mais on doit voir Winamax 1,88
       verif("Site, Historique affiché : aucune erreur d'affichage (pas de « undefined » ni « NaN »)",!/undefined|NaN/.test(texte));
+    }
+    // écran État de production, 3 situations : tout indisponible / tout identique / tout différent
+    const GH = "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f";      // empreinte git du contenu « abc » (git hash-object)
+    const vers = {id:"2a4edd44-0000-4000-8000-000000000000",tag:null,date:"2026-12-15T10:20:00.000Z"}, COM = "c0ffee1234567890c0ffee1234567890c0ffee12";
+    const etatAvec = (v,c) => Object.assign({},ETAT,{relais:Object.assign({},ETAT.relais,{version:v,commit:c})});
+    const cas = [
+      ["indisponible",etatAvec(null,null),"if(u.indexOf('api.github.com')>-1||u.indexOf('file:')===0)return Promise.reject(new Error('hors ligne'));"],
+      ["identique",etatAvec(vers,COM),"if(u.indexOf('file:')===0)return rep('abc');if(u.indexOf('/contents/index.html')>-1)return rep({sha:'" + GH + "'});if(u.indexOf('/commits/main')>-1)return rep({sha:'" + COM + "'});"],
+      ["différent",etatAvec(vers,COM),"if(u.indexOf('file:')===0)return rep('abcd');if(u.indexOf('/contents/index.html')>-1)return rep({sha:'" + GH + "'});if(u.indexOf('/commits/main')>-1)return rep({sha:'0123456789abcdef0123456789abcdef01234567'});"]];
+    for (const [nom,etat,regles] of cas) {
+      const t = afficher({pronos:up.j,history:hist.j,contexte:ctx.j,etat},"if(u.indexOf('/api/pronos/etat')>-1)return rep(D.etat);" + regles,"TAB='aide';render();verifierProd()");
+      if (!t) { NONFAIT.push("Affichage réel de l'État de production (" + nom + ") : le navigateur n'a rien renvoyé"); continue; }
+      const bloc = (t.match(/État de production.*?Vérifié à/) || [""])[0];
+      if (nom === "indisponible") verif("Site, État de production : sans source, chaque information est « indisponible » (site, version, code)",/Site indisponible/.test(bloc) && /Relais : version Cloudflare indisponible/.test(bloc) && /Relais : code indisponible \(le relais ne reçoit pas/.test(bloc),bloc.slice(0,300));
+      if (nom === "identique") verif("Site, État de production : site et relais reconnus identiques à GitHub, version Cloudflare affichée",/Site identique à GitHub \(version f2ba8f8\)/.test(bloc) && /Relais : code identique au dernier envoi GitHub \(c0ffee1\)/.test(bloc) && /2a4edd44/.test(bloc),bloc.slice(0,300));
+      if (nom === "différent") verif("Site, État de production : un écart avec GitHub est signalé « DIFFÉRENT »",/Site DIFFÉRENT de GitHub/.test(bloc) && /Relais : code DIFFÉRENT du dernier envoi GitHub \(en ligne c0ffee1, GitHub 0123456\)/.test(bloc),bloc.slice(0,300));
+      if (nom === "identique") verif("Site, État de production : dernier passage, collecte, audit et crédits affichés avec leur source",/Dernier passage du relais il y a .* sans erreur/.test(bloc) && /Dernière collecte des cotes il y a/.test(bloc) && /Audit de l’historique aucune anomalie/.test(bloc) && /Crédits The Odds API restants \d+ \(relevé du/.test(bloc) && (bloc.match(/Source :/g) || []).length === 7,bloc.slice(0,400));
+      verif("Site, État de production (" + nom + ") : aucune valeur « undefined » ou « NaN »",bloc.length > 0 && !/undefined|NaN/.test(bloc));
     }
   }
 } else KO.push("Site introuvable (" + SITE + ") : vérifications du site non faites");
 
 // option : node tests/lancer.mjs --export DOSSIER → réponses du relais simulé (pour afficher le site sur les matchs témoins)
 { const i = process.argv.indexOf("--export"); if (i > -1) { const D = process.argv[i + 1];
-    writeFileSync(join(D,"pronos.json"),JSON.stringify(up.j)); writeFileSync(join(D,"contexte.json"),JSON.stringify(ctx.j)); writeFileSync(join(D,"history.json"),JSON.stringify(hist.j)); } }
+    writeFileSync(join(D,"pronos.json"),JSON.stringify(up.j)); writeFileSync(join(D,"contexte.json"),JSON.stringify(ctx.j)); writeFileSync(join(D,"history.json"),JSON.stringify(hist.j)); writeFileSync(join(D,"etat.json"),JSON.stringify(Object.assign({},ETAT,{relais:Object.assign({},ETAT.relais,{version:{id:"2a4edd44-0000-4000-8000-000000000000",tag:null,date:"2026-12-15T10:20:00.000Z"},commit:null})}))); } }
 
 /* =========================================================================
    6. RÉSEAU ET CRÉDITS

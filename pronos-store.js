@@ -448,6 +448,20 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
     return json({t,info:"contexte d'affichage : non utilisé dans le pronostic, la fiabilité ni les statistiques",matchs:out});
   }
   if (p === "/api/pronos/audit") return json(await auditer(env,Date.now()));
+  /* État de production (lecture seule, 0 crédit, aucune écriture). Chaque valeur vient d'une source précise ; absente → null (le site affiche « indisponible »).
+     version : liaison Cloudflare CF_VERSION_METADATA (identifiant affiché aussi dans l'onglet Deployments) ; commit : variable COMMIT, seulement si la commande de déploiement la fournit ;
+     passage : clé lastTick (écrite à la fin de chaque passage du cron) ; collectes : heure du relevé de chaque compétition (snap:<code>) ;
+     crédits : en-tête x-requests-remaining de The Odds API lors du dernier relevé (clé credits) ; audit : calculé à l'instant (même fonction que /api/pronos/audit). */
+  if (p === "/api/pronos/etat") {
+    const now = Date.now(), vm = env.CF_VERSION_METADATA || null, tick = await kget(env,"lastTick",null), cr = await kget(env,"credits",null), collectes = [];
+    for (const l of LGP(D)) { const s = await kget(env,"snap:" + l[0],null); collectes.push({code:l[0],nom:l[1],t:s && s.t > 0 ? s.t : null,matchs:s && Array.isArray(s.events) ? s.events.length : null}); }
+    const au = await auditer(env,now);
+    return json({t:now,
+      relais:{version:vm && vm.id ? {id:vm.id,tag:vm.tag || null,date:vm.timestamp || null} : null,commit:env.COMMIT ? String(env.COMMIT).slice(0,40) : null,pronos:PRONOS_VERSION},
+      passage:tick && tick.t > 0 ? {t:tick.t,erreurs:[tick.errAna,tick.errPron,tick.errClose,tick.errLive,tick.errRes].filter(Boolean)} : null,
+      collectes,credits:cr && cr.rem != null ? {rem:cr.rem,t:cr.t || null} : null,
+      audit:{t:now,ok:au.ok,anomalies:au.anomalies.length,types:[...new Set(au.anomalies.map(x => x.type))],pronostics:au.pronostics,resultats:au.resultats}});
+  }
   if (p === "/api/pronos/one") {
     const m = url.searchParams.get("m") || "1x2", id = url.searchParams.get("id"), G = await chargerGroupes(env), g = G.get(m + ":" + id);
     if (!g) return json({error:"introuvable"},404);
