@@ -1,0 +1,4 @@
+# Liste des fichiers football-data.co.uk à télécharger par le workflow « Données analyste (manuel) ».
+# Format d'une entrée : SAISON CHAMPIONNAT STATUT (ex. : 1718 E0 fige). Voir analyste/outils/verifier-liste.sh.
+# Cette liste ne contient volontairement AUCUNE entrée : le workflow s'arrête au contrôle préalable, sans aucun téléchargement.
+# La remplir demande une décision distincte et explicite de Val.

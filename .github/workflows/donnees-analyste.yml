@@ -1,0 +1,96 @@
+name: Données analyste (manuel)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmer:
+        description: "Taper OUI pour télécharger les fichiers listés dans analyste/fichiers.txt"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: donnees-analyste
+  cancel-in-progress: false
+jobs:
+  telecharger:
+    if: ${{ inputs.confirmer == 'OUI' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Contrôle préalable (liste des fichiers, structure du registre, fichiers figés et versions intacts)
+        run: |
+          set -euo pipefail
+          # saison, championnat, statut, nombre de champs, doublons : toute ligne invalide arrête tout avant le moindre appel réseau
+          bash analyste/outils/verifier-liste.sh analyste/fichiers.txt
+          # colonnes, unicité, présence et empreinte de chaque fichier référencé, aucun fichier orphelin
+          bash analyste/outils/verifier-donnees.sh analyste/donnees || { echo "Rien n'est téléchargé, rien n'est réparé."; exit 1; }
+      - name: Télécharger et vérifier (aucun fichier figé n'est jamais écrasé)
+        run: |
+          set -euo pipefail
+          D=analyste/donnees; V=$D/versions
+          mkdir -p "$D" "$V"; touch "$D/SHA256SUMS" "$V/REGISTRE.tsv"
+          JOUR=$(date -u +%Y-%m-%d); HEURE=$(date -u +%Y-%m-%dT%H%M%SZ); TMP=$(mktemp -d)
+          nouveaux=(); inchanges=(); refuses=(); differents=(); partiels=(); declare -A vus=()
+          while read -r saison ligue statut _; do
+            case "${saison:-}" in ''|\#*) continue;; esac
+            case "${statut:-}" in fige|partiel) ;; *) refuses+=("${saison}-${ligue} : statut inconnu « ${statut:-} »"); continue;; esac
+            nom="${saison}-${ligue}.csv"; t="$TMP/$nom"
+            if [ -n "${vus[$nom]:-}" ]; then refuses+=("$nom : déclaré deux fois dans fichiers.txt (refusé avant téléchargement)"); continue; fi
+            vus[$nom]=1
+            if ! curl -fsS --retry 3 --max-time 60 "https://www.football-data.co.uk/mmz4281/${saison}/${ligue}.csv" -o "$t"; then
+              refuses+=("$nom : téléchargement impossible"); continue; fi
+            entete=$(head -1 "$t" | sed 's/^\xEF\xBB\xBF//' | tr -d '\r')
+            case "$entete" in Div,Date,*) ;; *) refuses+=("$nom : en-tête inattendu"); continue;; esac
+            manque=""
+            for c in HomeTeam AwayTeam FTHG FTAG; do echo "$entete" | tr ',' '\n' | grep -qx "$c" || manque="$manque $c"; done
+            if [ -n "$manque" ]; then refuses+=("$nom : colonnes absentes :$manque"); continue; fi
+            h=$(sha256sum "$t" | cut -d' ' -f1)
+            version="${saison}-${ligue}.${JOUR}.${h}.csv"
+            if [ "$statut" = "partiel" ]; then
+              if awk -F'\t' -v n="$nom" -v h="$h" '$2==n && $3==h{f=1} END{exit !f}' "$V/REGISTRE.tsv"; then inchanges+=("$nom (partiel, version déjà conservée)")
+              else cp "$t" "$V/$version"; printf '%s\t%s\t%s\t%s\tpartiel\n' "$JOUR" "$nom" "$h" "$version" >> "$V/REGISTRE.tsv"; partiels+=("$nom → versions/$version"); fi
+              continue
+            fi
+            ref=$(awk -v f="$nom" '$2==f{print $1}' "$D/SHA256SUMS")
+            if [ -z "$ref" ]; then
+              if [ -e "$D/$nom" ]; then refuses+=("$nom : fichier déjà présent sans empreinte enregistrée"); continue; fi
+              cp "$t" "$D/$nom"; echo "$h  $nom" >> "$D/SHA256SUMS"; nouveaux+=("$nom ($h)")
+            elif [ "$ref" = "$h" ]; then
+              inchanges+=("$nom")
+            else
+              if ! awk -F'\t' -v n="$nom" -v h="$h" '$2==n && $3==h{f=1} END{exit !f}' "$V/REGISTRE.tsv"; then
+                cp "$t" "$V/$version"; printf '%s\t%s\t%s\t%s\tdifferent_du_fige:%s\n' "$JOUR" "$nom" "$h" "$version" "$ref" >> "$V/REGISTRE.tsv"; fi
+              differents+=("$nom : nouvelle empreinte $h ≠ figée $ref → conservée dans versions/$version, fichier figé intact")
+            fi
+          done < analyste/fichiers.txt
+          mkdir -p "$D/rapports"; R="$D/rapports/rapport-$HEURE.md"; k=1
+          while [ -e "$R" ]; do R="$D/rapports/rapport-$HEURE-$k.md"; k=$((k+1)); done   # un rapport existant n'est jamais écrasé
+          {
+            echo "# Téléchargement du $HEURE"
+            for s in "Nouveaux fichiers figés:nouveaux" "Inchangés:inchanges" "Versions partielles conservées:partiels" "EMPREINTE DIFFÉRENTE (arrêt):differents" "REFUSÉS (arrêt):refuses"; do
+              titre=${s%%:*}; var=${s##*:}; declare -n L=$var
+              echo; echo "## $titre (${#L[@]})"; for x in "${L[@]}"; do echo "- $x"; done; unset -n L
+            done
+          } > "$R"
+          cat "$R" >> "$GITHUB_STEP_SUMMARY"
+          echo "ARRET=$(( ${#refuses[@]} + ${#differents[@]} ))" >> "$GITHUB_ENV"
+      - name: Garde-fous avant enregistrement (ajouts prévus uniquement)
+        run: |
+          set -euo pipefail
+          # refuse toute suppression, modification, réécriture ou fichier inattendu, puis revérifie la structure
+          bash analyste/outils/verifier-changements.sh
+      - name: Enregistrer (ajouts uniquement)
+        run: |
+          set -euo pipefail
+          git add analyste/donnees
+          if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
+          # dernier contrôle sur ce qui sera réellement enregistré : ajouts (A), ou fin des deux fichiers d'empreintes (M)
+          if git diff --cached --name-status --no-renames | grep -vE '^A'$'\t''analyste/donnees/|^M'$'\t''analyste/donnees/(SHA256SUMS|versions/REGISTRE\.tsv)$'; then
+            echo "Changement non prévu dans l'index : arrêt sans enregistrement"; exit 1; fi
+          git -c user.name="donnees-analyste" -c user.email="actions@users.noreply.github.com" commit -m "Données analyste : téléchargement manuel football-data.co.uk (ajouts uniquement, SHA-256)"
+          git push
+      - name: Arrêt si fichier refusé ou empreinte différente
+        if: env.ARRET != '0'
+        run: |
+          echo "Arrêt : au moins un fichier refusé ou une empreinte différente du fichier figé (voir le rapport)."
+          exit 1
