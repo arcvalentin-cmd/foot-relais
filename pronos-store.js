@@ -227,11 +227,48 @@ async function diagnostic(env,D,json){
   return json(out);
 }
 
+/* ---------- test de la clé API-Football (secret AF_KEY), lecture seule ----------
+   Vérifie que la clé fonctionne, retrouve l'identifiant des 5 coupes et montre les derniers matchs terminés avec leur statut
+   (FT, AET, PEN) et le score détaillé (90 minutes / prolongations / tirs au but). Environ 11 requêtes ; aucune écriture ; la clé n'est jamais renvoyée. */
+const AF_URL = "https://v3.football.api-sports.io";
+const AF_COUPES = [["Copa del Rey","Copa del Rey","Spain"],["EFL Cup","League Cup","England"],["Coppa Italia","Coppa Italia","Italy"],["Coupe de France","Coupe de France","France"],["DFB-Pokal","DFB Pokal","Germany"]];
+async function diagnosticAF(env,json){
+  if (!env.AF_KEY) return json({erreur:"clé API-Football (AF_KEY) absente du relais"});
+  const get = async path => { try { const r = await fetch(AF_URL + path,{headers:{"x-apisports-key":env.AF_KEY}}); let j = null; try { j = await r.json(); } catch(e) {} return {ok:r.ok,status:r.status,json:j}; } catch(e) { return {ok:false,status:0,json:null}; } };
+  const out = {t:Date.now(),compte:null,coupes:[]};
+  const st = await get("/status");
+  if (!st.ok || !st.json) return json({erreur:"API-Football : réponse " + st.status});
+  const rp = st.json.response || {};
+  out.compte = {offre:rp.subscription && rp.subscription.plan || null,requetes:rp.requests ? rp.requests.current + " / " + rp.requests.limit_day : null,erreurs:st.json.errors && Object.keys(st.json.errors).length ? st.json.errors : null};
+  const saison = new Date().getUTCMonth() >= 6 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1;
+  for (const [nom,terme,pays] of AF_COUPES) {
+    const ligne = {nom,id:null,matchs:[]};
+    const lg = await get("/leagues?search=" + encodeURIComponent(terme));
+    const cands = lg.ok && lg.json && Array.isArray(lg.json.response) ? lg.json.response : [];
+    ligne.candidats = cands.slice(0,4).map(x => ({id:x.league && x.league.id,nom:x.league && x.league.name,type:x.league && x.league.type,pays:x.country && x.country.name}));
+    const best = cands.filter(x => x.country && x.country.name === pays && x.league && x.league.type === "Cup")[0];
+    if (best) {
+      ligne.id = best.league.id;
+      const fx = await get("/fixtures?league=" + best.league.id + "&season=" + saison + "&last=4");
+      const rows = fx.ok && fx.json && Array.isArray(fx.json.response) ? fx.json.response : [];
+      ligne.matchs = rows.map(m => ({h:m.teams && m.teams.home && m.teams.home.name,a:m.teams && m.teams.away && m.teams.away.name,date:m.fixture && m.fixture.date,statut:m.fixture && m.fixture.status && m.fixture.status.short,
+        score90:m.score && m.score.fulltime ? m.score.fulltime.home + "-" + m.score.fulltime.away : null,final:m.goals ? m.goals.home + "-" + m.goals.away : null,
+        prolong:m.score && m.score.extratime && m.score.extratime.home != null ? m.score.extratime.home + "-" + m.score.extratime.away : null,
+        tab:m.score && m.score.penalty && m.score.penalty.home != null ? m.score.penalty.home + "-" + m.score.penalty.away : null}));
+      if (fx.json && fx.json.errors && Object.keys(fx.json.errors).length) ligne.erreur = JSON.stringify(fx.json.errors);
+    }
+    out.coupes.push(ligne);
+  }
+  out.saison = saison;
+  return json(out);
+}
+
 /* ---------- routes HTTP (toutes en lecture, sauf la création de version corrective) ---------- */
 export async function routePronos(p,url,request,env,D,json,lectureSeule){
   if (env.PRONOS_OFF && p.startsWith("/api/pronos")) return json({error:"Pronos IA désactivé (interrupteur PRONOS_OFF)"},503);
   if (p === "/api/pronos/actualiser") return actualiser(url,request,env,D,json);
-  if (p === "/api/pronos/diagnostic" && request.method === "GET") return diagnostic(env,D,json);      // lecture seule, gratuit (appels « /sports » et « /events » de The Odds API : 0 crédit)       // seule route d'écriture ouverte au jeton Pronos IA : lance la collecte existante, avec garde-fous
+  if (p === "/api/pronos/diagnostic" && request.method === "GET") return diagnostic(env,D,json);
+  if (p === "/api/pronos/diagnostic-af" && request.method === "GET") return diagnosticAF(env,json);      // test de la clé API-Football (≈ 11 requêtes sur les 100 du jour), lecture seule      // lecture seule, gratuit (appels « /sports » et « /events » de The Odds API : 0 crédit)       // seule route d'écriture ouverte au jeton Pronos IA : lance la collecte existante, avec garde-fous
   if (lectureSeule && request.method !== "GET") return json({error:"ce code d'accès est en lecture seule"},405);
   // Dès que PRONOS_TOKEN est défini (et distinct), APP_TOKEN n'ouvre plus la LECTURE des pronostics : il ne garde que la correction
   // (POST /api/pronos/version, réservée à l'administrateur) et les tâches /api/run. La lecture passe par PRONOS_TOKEN.
