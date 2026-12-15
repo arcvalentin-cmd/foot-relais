@@ -164,10 +164,39 @@ async function actualiser(url,request,env,D,json){
   catch(e) { return json({code,ok:false,erreur:String(e.message || e)}); }
 }
 
+/* ---------- diagnostic (lecture seule, 0 crédit) : que voient The Odds API et football-data.org pour les 72 prochaines heures ? ----------
+   The Odds API : /sports et /events ne consomment aucun crédit (aucun appel /odds ici). football-data.org : un seul appel /matches.
+   Aucune écriture (ni KV, ni journal) ; la clé n'est jamais renvoyée. */
+async function diagnostic(env,D,json){
+  const now = Date.now(), lim = now + D.HORIZON, OD = "https://api.the-odds-api.com/v4", out = {t:now,odds:{},fd:{}};
+  const get = async (u,h) => { try { const r = await fetch(u,{headers:h||{}}); let j = null; try { j = await r.json(); } catch(e) {} return {ok:r.ok,status:r.status,json:j}; } catch(e) { return {ok:false,status:0,json:null,err:String(e.message||e)}; } };
+  if (!env.ODDS_KEY) out.odds = {erreur:"clé Odds API absente du relais"};
+  else {
+    const sp = await get(OD + "/sports?apiKey=" + env.ODDS_KEY);
+    out.odds.football_actifs = sp.ok && Array.isArray(sp.json) ? sp.json.filter(x => /^soccer/.test(x.key) && x.active).map(x => ({cle:x.key,titre:x.title})) : {erreur:"sports : " + sp.status};
+    out.odds.ligues = await Promise.all(D.LG.map(async l => {
+      const e = await get(OD + "/sports/" + l[2] + "/events?apiKey=" + env.ODDS_KEY);
+      if (!e.ok || !Array.isArray(e.json)) return {code:l[0],nom:l[1],cle:l[2],erreur:"événements : " + (e.json && e.json.message || e.status)};
+      const dans = e.json.filter(x => { const t = Date.parse(x.commence_time); return t > now && t < lim; }).sort((a,b) => Date.parse(a.commence_time) - Date.parse(b.commence_time));
+      const tous = e.json.map(x => Date.parse(x.commence_time)).filter(t => t > now).sort((a,b) => a - b);
+      return {code:l[0],nom:l[1],cle:l[2],total_a_venir:tous.length,dans_72h:dans.length,prochain:tous[0] ? new Date(tous[0]).toISOString() : null,matchs_72h:dans.slice(0,12).map(x => ({h:x.home_team,a:x.away_team,ko:x.commence_time}))};
+    }));
+  }
+  if (!env.FD_KEY) out.fd = {erreur:"clé football-data absente du relais"};
+  else {
+    const d1 = new Date(now).toISOString().slice(0,10), d2 = new Date(lim + 864e5).toISOString().slice(0,10);
+    const r = await get("https://api.football-data.org/v4/matches?dateFrom=" + d1 + "&dateTo=" + d2,{"X-Auth-Token":env.FD_KEY});
+    if (!r.ok || !r.json || !Array.isArray(r.json.matches)) out.fd = {erreur:"football-data : " + (r.json && r.json.message || r.status)};
+    else out.fd = {matchs:r.json.matches.filter(m => { const t = Date.parse(m.utcDate); return t > now && t < lim; }).sort((a,b) => Date.parse(a.utcDate) - Date.parse(b.utcDate)).slice(0,60).map(m => ({comp:m.competition && m.competition.name,h:m.homeTeam && (m.homeTeam.shortName || m.homeTeam.name),a:m.awayTeam && (m.awayTeam.shortName || m.awayTeam.name),ko:m.utcDate}))};
+  }
+  return json(out);
+}
+
 /* ---------- routes HTTP (toutes en lecture, sauf la création de version corrective) ---------- */
 export async function routePronos(p,url,request,env,D,json,lectureSeule){
   if (env.PRONOS_OFF && p.startsWith("/api/pronos")) return json({error:"Pronos IA désactivé (interrupteur PRONOS_OFF)"},503);
-  if (p === "/api/pronos/actualiser") return actualiser(url,request,env,D,json);      // seule route d'écriture ouverte au jeton Pronos IA : lance la collecte existante, avec garde-fous
+  if (p === "/api/pronos/actualiser") return actualiser(url,request,env,D,json);
+  if (p === "/api/pronos/diagnostic" && request.method === "GET") return diagnostic(env,D,json);      // lecture seule, gratuit (appels « /sports » et « /events » de The Odds API : 0 crédit)       // seule route d'écriture ouverte au jeton Pronos IA : lance la collecte existante, avec garde-fous
   if (lectureSeule && request.method !== "GET") return json({error:"ce code d'accès est en lecture seule"},405);
   // Dès que PRONOS_TOKEN est défini (et distinct), APP_TOKEN n'ouvre plus la LECTURE des pronostics : il ne garde que la correction
   // (POST /api/pronos/version, réservée à l'administrateur) et les tâches /api/run. La lecture passe par PRONOS_TOKEN.
