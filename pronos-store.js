@@ -223,9 +223,9 @@ export async function collecterCoupe(env,D,code,now,manuel){
   if (!ev.json.some(e => { const t = Date.parse(e.commence_time); return t > now && t < lim; })) { await env.FOOT.put("snap:" + code,JSON.stringify({t:now,name:cp[1],events:[],cle})); return {events:0}; }
   const od = await getJ(OD_URL + "/sports/" + cle + "/odds/?bookmakers=" + D.BK + "&markets=h2h&oddsFormat=decimal&apiKey=" + env.ODDS_KEY), tc = Date.now();
   if (!od.ok || !Array.isArray(od.json)) return {erreur:"cotes : " + od.status};
-  const out = []; let lus = 0, sansAnalyse = 0;
-  for (const e of od.json) { const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue; lus++; const a = D.analyseCote(e); if (!a) { sansAnalyse++; continue; } out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:null,d:null,hc:null,ac:null}); }
-  await env.FOOT.put("snap:" + code,JSON.stringify({t:tc,name:cp[1],events:out,cle,lus,sansAnalyse}));
+  const out = []; let lus = 0, sansAnalyse = 0; const ecartes = [];
+  for (const e of od.json) { const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue; lus++; const a = D.analyseCote(e); if (!a) { sansAnalyse++; if (ecartes.length < 20) ecartes.push({h:e.home_team,a:e.away_team,ko:e.commence_time,bk:(e.bookmakers || []).filter(x => (x.markets || []).some(m => m.key === "h2h")).map(x => x.key)}); continue; } out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:null,d:null,hc:null,ac:null}); }
+  await env.FOOT.put("snap:" + code,JSON.stringify({t:tc,name:cp[1],events:out,cle,lus,sansAnalyse,ecartes}));
   return {events:out.length,lus,sansAnalyse};
 }
 
@@ -395,7 +395,10 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
       }
     }
     up.sort((a,b) => Date.parse(a.ko) - Date.parse(b.ko));
-    return json({t:now,version:PRONOS_VERSION,seuils:FIAB,fraich:FRAICH,statutFiabilite:STATUT_FIABILITE,marches:MARCHES,upcoming:up,credits:await kget(env,"credits",null)});
+    const sansCotes = [];      // matchs de coupe listés mais sans cotes françaises complètes : affichés pour information, aucun pronostic
+    for (const cp of COUPES) { const sn = await kget(env,"snap:" + cp[0],null); if (sn && Array.isArray(sn.ecartes)) sn.ecartes.forEach(x => { const k = Date.parse(x.ko); if (k > now && k < now + D.HORIZON) sansCotes.push({lg:cp[1],h:x.h,a:x.a,ko:x.ko,bk:x.bk}); }); }
+    sansCotes.sort((x,y) => Date.parse(x.ko) - Date.parse(y.ko));
+    return json({t:now,version:PRONOS_VERSION,seuils:FIAB,fraich:FRAICH,statutFiabilite:STATUT_FIABILITE,marches:MARCHES,upcoming:up,sansCotes,credits:await kget(env,"credits",null)});
   }
   if (p === "/api/pronos/history") {
     const G = await chargerGroupes(env), res = {}, out = [];
