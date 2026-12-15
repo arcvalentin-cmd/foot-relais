@@ -270,20 +270,31 @@ const NJ_URL = "https://api.api-ninjas.com/v1/soccermatches";
 const NJ_COUPES = [["Copa del Rey","copadelrey"],["EFL Cup","eflcup"],["Coppa Italia","coppaitalia"],["Coupe de France","coupedefrance"],["DFB-Pokal","dfbpokal"]];
 async function diagnosticNJ(env,json){
   if (!env.NINJAS_KEY) return json({erreur:"clé API Ninjas (NINJAS_KEY) absente du relais"});
-  const out = {t:Date.now(),coupes:[]};
+  const saison = new Date().getUTCMonth() >= 6 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1;
+  const out = {t:Date.now(),saison,coupes:[]};
+  const somme = a => Array.isArray(a) ? a.reduce((x,y) => x + (Number(y) || 0),0) : null;
   for (const [nom,code] of NJ_COUPES) {
     const l = {nom,code};
     try {
-      const r = await fetch(NJ_URL + "?league=" + code,{headers:{"X-Api-Key":env.NINJAS_KEY}});
+      const r = await fetch(NJ_URL + "?league=" + code + "&season=" + saison + "&status=final",{headers:{"X-Api-Key":env.NINJAS_KEY}});
       let j = null; try { j = await r.json(); } catch(e) {}
       l.http = r.status;
       if (!r.ok || !Array.isArray(j)) l.erreur = (j && (j.error || j.message)) ? String(j.error || j.message).slice(0,200) : "réponse " + r.status;
       else {
-        const fin = j.filter(m => m && m.decided_in);
-        l.total = j.length; l.termines = fin.length;
-        l.par_mode = fin.reduce((a,m) => { a[m.decided_in] = (a[m.decided_in] || 0) + 1; return a; },{});
-        const pick = fin.filter(m => m.decided_in !== "regulation").slice(0,2).concat(fin.filter(m => m.decided_in === "regulation").slice(0,1));
-        l.exemples = pick.map(m => JSON.stringify(m).slice(0,700));
+        l.total = j.length;
+        l.par_mode = j.reduce((a,m) => { const k = (m && m.decided_in) || "inconnu"; a[k] = (a[k] || 0) + 1; return a; },{});
+        // contrôle de cohérence : score à 90 min = mi-temps 1 + mi-temps 2 ; en temps réglementaire il doit égaler le score final
+        let reg = 0, regOk = 0, prol = 0, prolOk = 0;
+        const rows = j.map(m => {
+          const ps = m.period_scores || {}, h90 = Array.isArray(ps.home) ? (Number(ps.home[0]) || 0) + (Number(ps.home[1]) || 0) : null, a90 = Array.isArray(ps.away) ? (Number(ps.away[0]) || 0) + (Number(ps.away[1]) || 0) : null;
+          const ok90 = h90 != null && a90 != null;
+          if (m.decided_in === "regulation") { reg++; if (ok90 && h90 === m.home_score && a90 === m.away_score) regOk++; }
+          if (m.decided_in === "extra_time") { prol++; if (ok90 && somme(ps.home) === m.home_score && somme(ps.away) === m.away_score) prolOk++; }
+          return {h:m.home_team && m.home_team.name,a:m.away_team && m.away_team.name,date:m.start_time || m.date,mode:m.decided_in || null,s90:ok90 ? h90 + "-" + a90 : null,final:m.home_score + "-" + m.away_score,tab:m.penalty_scores ? JSON.stringify(m.penalty_scores) : null,periodes:JSON.stringify(ps),tour:m.round || null};
+        });
+        l.coherence = {reglementaire:reg + " dont " + regOk + " cohérents",prolongations:prol + " dont " + prolOk + " cohérents (somme des périodes = score final)"};
+        const exe = rows.filter(x => x.mode && x.mode !== "regulation").slice(0,3).concat(rows.filter(x => x.mode === "regulation").slice(-2));
+        l.exemples = exe;
       }
     } catch(e) { l.erreur = "appel impossible"; }
     out.coupes.push(l);
