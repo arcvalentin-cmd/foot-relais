@@ -132,7 +132,12 @@ for (const p of up.j.upcoming) {
   verif("Pronostic " + p.id + " : l'issue choisie est la plus probable",["H","D","A"].every(k => p.p[p.pick] >= p.p[k]));
   verif("Pronostic " + p.id + " : cote réelle d'un bookmaker français",["H","D","A"].every(k => p.best[k].o > 1 && ["Betclic","Winamax","Unibet","NetBet","PMU"].includes(p.best[k].bk)),JSON.stringify(p.best));
   verif("Pronostic " + p.id + " : niveau de fiabilité valide",PR.NIVEAUX.includes(p.niveau));
+  verif("Pronostic " + p.id + " : cotes affichées uniquement Betclic ou Winamax, jamais au-dessus de la meilleure cote française",p.jouable && ["H","D","A"].every(k => p.jouable[k] === null || (["Betclic","Winamax"].includes(p.jouable[k].bk) && p.jouable[k].o <= p.best[k].o)),JSON.stringify(p.jouable));
 }
+{ const e = {e:{id:"x",home_team:"A",away_team:"B",commence_time:new Date(T0 + 864e5).toISOString()},pr:null,a:{refName:"Pinnacle",cons:{H:0.5,D:0.3,A:0.2},
+    books:[{key:"pinnacle"}],play:[{key:"unibet_fr",name:"Unibet",o:{H:1.9,D:3.2,A:4.6},p:{H:0.5,D:0.3,A:0.2}}],best:{H:{price:1.9,name:"Unibet"},D:{price:3.2,name:"Unibet"},A:{price:4.6,name:"Unibet"}}}};
+  const x = PR.pronostiquer(e,"1x2");
+  verif("Sans Betclic ni Winamax : aucune cote affichée inventée, pronostic inchangé",x && x.pick === "H" && x.jouable.H === null && x.jouable.D === null && x.jouable.A === null); }
 const ids = up.j.upcoming.map(p => p.id);
 verif("Écran Pronostics : matchs hors 72 h, déjà commencés ou sans bookmaker français absents",!ids.some(i => ["fl1-nan-om","fl1-ol-psg","fl1-pin-seul","cdf-lens-aub"].includes(i)),ids.join(", "));
 verif("Écran Pronostics : coupe sans cotes françaises listée « sans cotes »",up.j.sansCotes.some(x => x.h === "RC Lens" && x.a === "Aubagne"));
@@ -248,6 +253,10 @@ if (existsSync(SITE)) {
   verif("Site : l'état des cotes (actuelle / ancienne / périmée) = celui du relais",JSON.stringify(fs) === JSON.stringify(fb),fs + " ≠ " + fb);
   verif("Site : un seul taux de réussite, championnats et coupes mélangés",R.some(r => /^X/.test(r.lc)) && bSite.global.n === items.filter(i => i.res).length);
 } else KO.push("Site introuvable (" + SITE + ") : vérifications du site non faites");
+
+// option : node tests/lancer.mjs --export DOSSIER → réponses du relais simulé (pour afficher le site sur les matchs témoins)
+{ const i = process.argv.indexOf("--export"); if (i > -1) { const D = process.argv[i + 1];
+    writeFileSync(join(D,"pronos.json"),JSON.stringify(up.j)); writeFileSync(join(D,"contexte.json"),JSON.stringify(ctx.j)); writeFileSync(join(D,"history.json"),JSON.stringify(hist.j)); } }
 
 /* =========================================================================
    6. RÉSEAU ET CRÉDITS

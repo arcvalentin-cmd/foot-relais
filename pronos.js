@@ -1,5 +1,5 @@
 // Pronostics 1N2 : fonctions PURES (aucune dépendance, aucun accès au stockage).
-// Ne touche ni au moteur strict, ni au journal, ni aux seuils de production. Testé dans tests-pronos.mjs.
+// Ne touche ni au moteur strict, ni au journal, ni aux seuils de production. Testé dans tests/lancer.mjs.
 // Un pronostic = l'issue la plus probable selon le marché (Pinnacle sans sa marge). Ce n'est PAS une value bet :
 // le coût attendu (marge payée en jouant la meilleure cote française) est toujours affiché à côté.
 
@@ -27,6 +27,9 @@ export const FIAB = Object.freeze({
 export const NIVEAUX = ["faible","modérée","élevée"];
 export const LAB = {H:"Domicile",D:"Nul",A:"Extérieur"};
 const K3 = ["H","D","A"];
+// Bookmakers où l'utilisateur joue réellement : leurs cotes sont AFFICHÉES (champ « jouable »). Information seulement :
+// le choix du pronostic, la fiabilité, le coût (« cout ») et les statistiques restent calculés sur l'ensemble des bookmakers français.
+export const PRINCIPAUX = Object.freeze(["betclic_fr","winamax_fr"]);
 const r4 = x => x == null ? null : Math.round(x*1e4)/1e4;
 
 function argmax(p){ let b = null; K3.forEach(k => { if (p[k] != null && (b === null || p[k] > p[b])) b = k; }); return b; }
@@ -68,12 +71,14 @@ function pronostiquer1x2(ev){
   // 4. match trop serré : plafond « faible »
   if (ecart < FIAB.ecartMin && niv > 0) { niv = 0; raisons.push("Plafonné à « faible » : match très serré (écart de " + (ecart*100).toFixed(1).replace(".",",") + " points entre les deux premières issues)."); }
   const moins = K3.slice().sort((x,y) => cout[x] - cout[y])[0];
+  const jouable = {};      // meilleure cote Betclic / Winamax par issue (null si aucun des deux ne cote l'issue)
+  for (const k of K3) { let j = null; play.forEach(b => { if (PRINCIPAUX.indexOf(b.key) > -1 && b.o && b.o[k] > 1 && (!j || b.o[k] > j.o)) j = {o:b.o[k], bk:b.name, maj:b.upd || null}; }); jouable[k] = j; }
   const pin = (a.books || []).filter(b => b.key === "pinnacle")[0];
   const sources = {ref:ref === "pinnacle" ? "Pinnacle (marge retirée, méthode proportionnelle)" : "moyenne des bookmakers français (marge retirée)", pinMaj:pin ? (pin.upd || null) : null,
     bookmakers:play.map(b => ({key:b.key, nom:b.name, maj:b.upd || null})), modele:pm ? "modèle statistique de buts (Poisson), utilisé seulement comme second avis" : null};
   return {id:ev.e.id, ko:ev.e.commence_time, home:ev.e.home_team, away:ev.e.away_team, pick, p:{H:r4(p.H),D:r4(p.D),A:r4(p.A)},
     pm: pm ? {H:r4(pm.H),D:r4(pm.D),A:r4(pm.A)} : null, ref, niveau:NIVEAUX[niv], raisons, best, cout:{H:r4(cout.H),D:r4(cout.D),A:r4(cout.A)},
-    moinsCher:moins, nFR:play.length, disp:r4(disp), ecart:r4(ecart), sources};
+    moinsCher:moins, jouable, nFR:play.length, disp:r4(disp), ecart:r4(ecart), sources};
 }
 
 MARCHES["1x2"].generer = pronostiquer1x2;
@@ -96,7 +101,7 @@ export function enregistrement(pron, ctx){
   return {v:PRONOS_VERSION, m:ctx.m || "1x2", type:TYPE_SIMPLE, ver:ctx.ver || 1, id:pron.id,
     t:ctx.t, gen:new Date(ctx.t).toISOString(), st:ctx.st || null, fraicheurCreation:fraicheur(ctx.st || null,ctx.t).niveau, ageCotes:fraicheur(ctx.st || null,ctx.t).age, ko:pron.ko, lc:ctx.lc, lg:ctx.lg, home:pron.home, away:pron.away,
     pick:pron.pick, p:pron.p, pm:pron.pm, ref:pron.ref, niveau:pron.niveau, statutFiabilite:STATUT_FIABILITE, raisons:pron.raisons,
-    best:pron.best, cout:pron.cout, moinsCher:pron.moinsCher, nFR:pron.nFR, disp:pron.disp, ecart:pron.ecart, sources:pron.sources, seuils:FIAB};
+    best:pron.best, jouable:pron.jouable || null, cout:pron.cout, moinsCher:pron.moinsCher, nFR:pron.nFR, disp:pron.disp, ecart:pron.ecart, sources:pron.sources, seuils:FIAB};
 }
 const FC_LETTRE = {"actuelle":"a","ancienne":"n","périmée":"p","inconnue":"i"};
 // version compacte (< 1024 octets) stockée en métadonnée de la clé : permet de tout lister sans lire chaque valeur
@@ -106,6 +111,7 @@ export function metaPron(rec){
     o:rec.best[rec.pick].o, bk:String(rec.best[rec.pick].bk).slice(0,16), c:rec.cout[rec.pick]};
   if (rec.fraicheurCreation) m.fc = FC_LETTRE[rec.fraicheurCreation] || "i";   // état des cotes AU MOMENT de la génération : toutes les générations sont conservées et comptées
   if (rec.pm) m.pm = [rec.pm.H,rec.pm.D,rec.pm.A];
+  if (rec.jouable && rec.jouable[rec.pick]) { m.oj = rec.jouable[rec.pick].o; m.bj = String(rec.jouable[rec.pick].bk).slice(0,16); }      // cote Betclic / Winamax de l'issue choisie (affichage)
   if (rec.corr) m.corr = String(rec.corr).slice(0,60);
   if (JSON.stringify(m).length > 980) { m.h = m.h.slice(0,14); m.a = m.a.slice(0,14); }
   return m;

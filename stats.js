@@ -1,6 +1,6 @@
 // Statistiques de validation. Fonctions pures, sans dépendance, en LECTURE SEULE sur les données :
 // elles ne touchent jamais au journal ni aux décisions de production.
-// Testées dans tests-stats.mjs ; recopiées telles quelles dans validation.html.
+// Testées dans tests/lancer.mjs ; recopiées telles quelles dans validation.html.
 //
 // Unité d'analyse : une proposition (un match, une issue). Grappe (« journée indépendante ») :
 // la date UTC du coup d'envoi. Les paris d'une même journée partagent la forme des équipes, la
