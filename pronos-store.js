@@ -91,6 +91,20 @@ export async function cycle(env,D,now){
   return out;
 }
 
+/* Écussons des équipes de coupe : repris des données football-data déjà en cache pour les championnats (aucun appel, aucun crédit).
+   Correspondance prudente (similarité ≥ 0,75) ; une équipe absente (ex. division inférieure) garde ses initiales. */
+export async function crestsConnus(env,D){
+  const liste = [];
+  for (const l of D.LG) { const c = await kget(env,"res:" + l[0],null); if (c && c.teams) Object.keys(c.teams).forEach(id => { const t = c.teams[id]; if (t && t.crest && Array.isArray(t.names)) liste.push(t); }); }
+  const memo = new Map();
+  return {cherche(nom){
+    if (!nom) return null; if (memo.has(nom)) return memo.get(nom);
+    let best = null, bs = 0.75;
+    for (const t of liste) for (const n of t.names) { const sc = D.nsim(nom,{name:n}); if (sc > bs) { bs = sc; best = t.crest; } }
+    memo.set(nom,best); return best;
+  }};
+}
+
 /* ---------- résultats des coupes : score à 90 minutes via API Ninjas ----------
    Règle : mi-temps 1 + mi-temps 2 (period_scores). Contrôles avant toute écriture : temps réglementaire → doit égaler le score final ;
    prolongations / tirs au but → la somme de toutes les périodes doit égaler le score final ; sinon RIEN n'est écrit (le match reste « en attente »).
@@ -360,7 +374,7 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
     return json({error:"la lecture des pronostics demande le code d'accès Pronos IA (PRONOS_TOKEN)"},403);
   if (p.startsWith("/api/pronos") && request.method !== "GET" && !(p === "/api/pronos/version" && request.method === "POST")) return json({error:"méthode non autorisée : l'historique est en lecture seule"},405);
   if (p === "/api/pronos") {
-    const now = Date.now(), G = await chargerGroupes(env), up = [];
+    const now = Date.now(), G = await chargerGroupes(env), up = []; let CRX = null;
     for (const l of LGP(D)) {
       const s = await kget(env,"snap:"+l[0],null); if (!s || !Array.isArray(s.events)) continue;
       for (const x of s.events) {
@@ -369,7 +383,7 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
           const pr = pronostiquer(x,m); if (!pr) continue;
           const g = G.get(m + ":" + pr.id);
           const fr = fraicheur(s.t,now);
-          up.push(Object.assign({},pr,{m,coupe:l[3] === true,lc:l[0],lg:l[1],st:s.t,hc:x.hc || null,ac:x.ac || null,em:s.emblem || null,age:fr.age,fraicheur:fr.niveau,initial:g?g.versions[0]:null,nver:g?g.versions.length:0}));
+          up.push(Object.assign({},pr,{m,coupe:l[3] === true,lc:l[0],lg:l[1],st:s.t,hc:x.hc || (l[3] === true ? (CRX = CRX || await crestsConnus(env,D)).cherche(x.e.home_team) : null),ac:x.ac || (l[3] === true ? (CRX = CRX || await crestsConnus(env,D)).cherche(x.e.away_team) : null),em:s.emblem || null,age:fr.age,fraicheur:fr.niveau,initial:g?g.versions[0]:null,nver:g?g.versions.length:0}));
         }
       }
     }
