@@ -343,9 +343,14 @@ if (existsSync(SITE)) {
     const texte = afficher({pronos:up.j,history:hist.j,contexte:ctx.j},"","TAB='histo';render()");
     if (!texte) NONFAIT.push("Affichage réel de l'Historique : le navigateur n'a rien renvoyé");
     else {
-      verif("Site, Historique affiché : l'ancien pronostic montre sa cote d'origine (1,95), sans bookmaker ajouté",/Victoire Lyon · modérée · 49 % · cote 1,95 ✓ 2-1/.test(texte),(texte.match(/Victoire Lyon[^✓✗]{0,60}/) || ["(introuvable)"])[0]);
-      verif("Site, Historique affiché : les nouveaux pronostics montrent la cote Betclic / Winamax enregistrée",/Victoire AS Monaco · faible · 49 % · cote 1,88 Winamax/.test(texte),(texte.match(/Victoire AS Monaco · faible[^✓✗]{0,40}/) || ["(introuvable)"])[0]);      // Monaco – Lille : meilleure cote française = Unibet 2,30, mais on doit voir Winamax 1,88
+      verif("Site, Historique affiché : l'ancien pronostic montre sa cote d'origine (1,95), sans bookmaker ajouté",/AS Monaco ✓ 2-1 1 Victoire Lyon Modérée 49 % cote 1,95(?! ?(Betclic|Winamax|Unibet))/.test(texte),(texte.match(/Victoire Lyon[^✓✗]{0,60}/) || ["(introuvable)"])[0]);
+      verif("Site, Historique affiché : les nouveaux pronostics montrent la cote Betclic / Winamax enregistrée",/1 Victoire AS Monaco Faible 49 % cote 1,88 Winamax/.test(texte),(texte.match(/Victoire AS Monaco Faible[^✓✗]{0,40}/) || ["(introuvable)"])[0]);      // Monaco – Lille : meilleure cote française = Unibet 2,30, mais on doit voir Winamax 1,88
       verif("Site, Historique affiché : aucune erreur d'affichage (pas de « undefined » ni « NaN »)",!/undefined|NaN/.test(texte));
+      { const NV = {f:"Faible",m:"Modérée","é":"Élevée"}, R1 = hist.j.records.filter(r => r.m === "1x2"), cd = k => k === "H" ? "1" : (k === "D" ? "N" : "2");
+        const lb = r => r.pick === "H" ? "Victoire " + r.h : (r.pick === "A" ? "Victoire " + r.a : "Match nul"), pc = x => Math.round(x*100).toLocaleString("fr-FR") + " %";
+        const ko = R1.filter(r => { const pp = r.p[r.pick === "H" ? 0 : (r.pick === "D" ? 1 : 2)], c = r.oj ? r.oj.toLocaleString("fr-FR",{minimumFractionDigits:2}) + " " + r.bj : r.o.toLocaleString("fr-FR",{minimumFractionDigits:2}), rs = hist.j.res[r.id];
+          return !texte.includes(r.a + " " + (rs ? (rs.k === r.pick ? "✓ " : "✗ ") + rs.score : "en attente") + " " + cd(r.pick) + " " + lb(r) + " " + NV[r.nv] + " " + pc(pp) + " cote " + c); });
+        verif("Site, Historique affiché : chaque ligne (issue, fiabilité, probabilité, cote, résultat) identique aux données du relais (" + R1.length + " lignes)",!ko.length,ko.map(r => r.id).join(", ")); }
     }
     // cartes Pronostics : heure d'observation affichée depuis « vu » uniquement ; « vu » manquant (alors que maj existe) → « indisponible »
     { const upm = JSON.parse(JSON.stringify(up.j)), psg = upm.upcoming.find(p => p.id === "fl1-psg-nan");
