@@ -263,12 +263,41 @@ async function diagnosticAF(env,json){
   return json(out);
 }
 
+/* ---------- test de la clé API Ninjas (secret NINJAS_KEY), lecture seule ----------
+   5 requêtes (une par coupe, saison en cours). Montre combien de matchs sont terminés et, pour quelques-uns, la réponse brute
+   (decided_in, scores, period_scores) afin de vérifier comment reconstituer le score à 90 minutes. Aucune écriture ; clé jamais renvoyée. */
+const NJ_URL = "https://api.api-ninjas.com/v1/soccermatches";
+const NJ_COUPES = [["Copa del Rey","copadelrey"],["EFL Cup","eflcup"],["Coppa Italia","coppaitalia"],["Coupe de France","coupedefrance"],["DFB-Pokal","dfbpokal"]];
+async function diagnosticNJ(env,json){
+  if (!env.NINJAS_KEY) return json({erreur:"clé API Ninjas (NINJAS_KEY) absente du relais"});
+  const out = {t:Date.now(),coupes:[]};
+  for (const [nom,code] of NJ_COUPES) {
+    const l = {nom,code};
+    try {
+      const r = await fetch(NJ_URL + "?league=" + code,{headers:{"X-Api-Key":env.NINJAS_KEY}});
+      let j = null; try { j = await r.json(); } catch(e) {}
+      l.http = r.status;
+      if (!r.ok || !Array.isArray(j)) l.erreur = (j && (j.error || j.message)) ? String(j.error || j.message).slice(0,200) : "réponse " + r.status;
+      else {
+        const fin = j.filter(m => m && m.decided_in);
+        l.total = j.length; l.termines = fin.length;
+        l.par_mode = fin.reduce((a,m) => { a[m.decided_in] = (a[m.decided_in] || 0) + 1; return a; },{});
+        const pick = fin.filter(m => m.decided_in !== "regulation").slice(0,2).concat(fin.filter(m => m.decided_in === "regulation").slice(0,1));
+        l.exemples = pick.map(m => JSON.stringify(m).slice(0,700));
+      }
+    } catch(e) { l.erreur = "appel impossible"; }
+    out.coupes.push(l);
+  }
+  return json(out);
+}
+
 /* ---------- routes HTTP (toutes en lecture, sauf la création de version corrective) ---------- */
 export async function routePronos(p,url,request,env,D,json,lectureSeule){
   if (env.PRONOS_OFF && p.startsWith("/api/pronos")) return json({error:"Pronos IA désactivé (interrupteur PRONOS_OFF)"},503);
   if (p === "/api/pronos/actualiser") return actualiser(url,request,env,D,json);
   if (p === "/api/pronos/diagnostic" && request.method === "GET") return diagnostic(env,D,json);
-  if (p === "/api/pronos/diagnostic-af" && request.method === "GET") return diagnosticAF(env,json);      // test de la clé API-Football (≈ 11 requêtes sur les 100 du jour), lecture seule      // lecture seule, gratuit (appels « /sports » et « /events » de The Odds API : 0 crédit)       // seule route d'écriture ouverte au jeton Pronos IA : lance la collecte existante, avec garde-fous
+  if (p === "/api/pronos/diagnostic-af" && request.method === "GET") return diagnosticAF(env,json);
+  if (p === "/api/pronos/diagnostic-nj" && request.method === "GET") return diagnosticNJ(env,json);      // test de la clé API Ninjas (5 requêtes), lecture seule      // test de la clé API-Football (≈ 11 requêtes sur les 100 du jour), lecture seule      // lecture seule, gratuit (appels « /sports » et « /events » de The Odds API : 0 crédit)       // seule route d'écriture ouverte au jeton Pronos IA : lance la collecte existante, avec garde-fous
   if (lectureSeule && request.method !== "GET") return json({error:"ce code d'accès est en lecture seule"},405);
   // Dès que PRONOS_TOKEN est défini (et distinct), APP_TOKEN n'ouvre plus la LECTURE des pronostics : il ne garde que la correction
   // (POST /api/pronos/version, réservée à l'administrateur) et les tâches /api/run. La lecture passe par PRONOS_TOKEN.
