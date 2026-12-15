@@ -1,6 +1,6 @@
 // Relais + analyste automatique (Cloudflare Worker)
 import {devig,evaluate,pick,bestValue,mergeCfg,fmtAge,checkFresh,tsOf,VARIANTS,METHODS,METHOD_LABEL,KS} from "./lib.js";
-import {cycle,routePronos,tachePronos,servirJetonPronos} from "./pronos-store.js";
+import {cycle,cycleCoupes,routePronos,tachePronos,servirJetonPronos} from "./pronos-store.js";
 const ORIGIN = "https://arcvalentin-cmd.github.io";
 const LG = [["FL1","Ligue 1","soccer_france_ligue_one"],["PL","Premier League","soccer_epl"],["PD","Liga","soccer_spain_la_liga"],["SA","Serie A","soccer_italy_serie_a"],["BL1","Bundesliga","soccer_germany_bundesliga"],["CL","Ligue des champions","soccer_uefa_champs_league"]];
 const FR = ["betclic_fr","winamax_fr","unibet_fr","netbet_fr","pmu_fr"];
@@ -384,6 +384,7 @@ async function tick(env){
   }
   // pronostics : uniquement sur un tick sans analyse (budget d'appels séparé), isolés par try/catch ; aucune écriture dans « queue »
   if (!analysed) { try { log.pron = await cycle(env,PD,now); } catch(e) { log.errPron = String(e.message||e); } }
+  else { try { log.pronCoupe = await cycleCoupes(env,PD,now); } catch(e) { log.errPron = String(e.message||e); } }      // coupes : une par passage, aussi pendant l'analyse des championnats (aucun effet sur le moteur Value)
   await kput(env,"queue",q); await kput(env,"lastTick",log);
 }
 

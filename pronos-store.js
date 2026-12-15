@@ -75,6 +75,16 @@ export async function enregistrer(env,D,now){
 //   passage tant qu'il reste des pronostics à enregistrer (12 par passage au maximum) ;
 // - une fois par heure (le passage de la première minute 00-14) : balayage d'enregistrement (filet de sécurité) ; à chaque passage :
 //   résolution des résultats (dès 100 min après le coup d'envoi, uniquement pour les matchs « terminés »). Aucune écriture n'est nécessaire pour cadencer (pas de compteur à écrire) : les écritures KV sont comptées.
+/* File des coupes : une coupe par passage, deux relevés par jour (dès 06:00 UTC et dès 18:00 UTC). Appelée aussi pendant les passages où le moteur
+   analyse un championnat, pour que les coupes ne passent pas après les 6 championnats. Une seule coupe par passage, erreurs isolées. */
+export async function cycleCoupes(env,D,now){
+  if (env.PRONOS_OFF) return {off:true};
+  const out = {}, hU = new Date(now).getUTCHours(), slot = new Date(now).toISOString().slice(0,10) + (hU >= 18 ? "b" : "");
+  if (hU < 6) return out;
+  try { let q = await kget(env,"pcq",{slot:"",todo:[]}); if (q.slot !== slot) q = {slot,todo:COUPES.map(c => c[0])};
+    if (q.todo.length) { const cd = q.todo.shift(); out.coupe = await collecterCoupe(env,D,cd,now,false); await env.FOOT.put("pcq",JSON.stringify(q)); } } catch(e) { out.errCoupe = String(e.message || e); }
+  return out;
+}
 export async function cycle(env,D,now){
   if (env.PRONOS_OFF) return {off:true};      // interrupteur d'urgence (variable Cloudflare) : aucune lecture ni écriture de pronostic
   const heure = new Date(now).getUTCMinutes() < 15;          // un seul passage par heure (cron */15) : cadence sans aucune écriture
@@ -84,9 +94,7 @@ export async function cycle(env,D,now){
     out.rec = await enregistrer(env,D,now);
     if (nouveau && out.rec < MAX_PAR_PASSE) await env.FOOT.put("lastrec",JSON.stringify(cr.t));
   }
-  { const hU = new Date(now).getUTCHours(), slot = new Date(now).toISOString().slice(0,10) + (hU >= 18 ? "b" : "");
-    if (hU >= 6) { try { let q = await kget(env,"pcq",{slot:"",todo:[]}); if (q.slot !== slot) q = {slot,todo:COUPES.map(c => c[0])};
-      if (q.todo.length) { const cd = q.todo.shift(); out.coupe = await collecterCoupe(env,D,cd,now,false); await env.FOOT.put("pcq",JSON.stringify(q)); } } catch(e) { out.errCoupe = String(e.message || e); } } }
+  { const r = await cycleCoupes(env,D,now); if (r.coupe !== undefined) out.coupe = r.coupe; if (r.errCoupe) out.errCoupe = r.errCoupe; }
   if (out.rec === undefined || out.rec < MAX_PAR_PASSE) out.res = await resoudre(env,D,now);      // à chaque passage : le résultat est inscrit dès que la source indique « terminé »
   return out;
 }
