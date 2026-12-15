@@ -203,7 +203,13 @@ export const COUPES = [["XCDR","Copa del Rey","Copa del Rey","copadelrey"],["XEF
 const LGP = D => D.LG.concat(COUPES.map(c => [c[0],c[1],null,true]));      // championnats + coupes (lecture / affichage)
 const OD_URL = "https://api.the-odds-api.com/v4";
 async function getJ(u){ try { const r = await fetch(u); let j = null; try { j = await r.json(); } catch(e) {} return {ok:r.ok,status:r.status,json:j}; } catch(e) { return {ok:false,status:0,json:null}; } }
-const cleCoupe = (sports,titre) => { const s = Array.isArray(sports) ? sports.filter(x => x.active && /^soccer/.test(x.key) && String(x.title).toLowerCase() === titre.toLowerCase())[0] : null; return s ? s.key : null; };
+const normCp = x => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+export const cleCoupe = (sports,titre) => {      // titre exact d'abord ; sinon titre contenu dans celui de la source, ou identifiant de la clé (ex. soccer_spain_copa_del_rey)
+  if (!Array.isArray(sports)) return null;
+  const t = normCp(titre), ok = sports.filter(x => x && x.active && /^soccer/.test(x.key));
+  const e = ok.filter(x => normCp(x.title) === t)[0] || ok.filter(x => normCp(x.title).includes(t) || normCp(x.key).includes(t))[0];
+  return e ? e.key : null;
+};
 export async function collecterCoupe(env,D,code,now,manuel){
   const cp = COUPES.filter(c => c[0] === code)[0]; if (!cp) return {erreur:"coupe inconnue"};
   if (!env.ODDS_KEY || typeof D.analyseCote !== "function" || !D.BK) return {erreur:"collecte indisponible"};
