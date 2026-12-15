@@ -228,6 +228,9 @@ export async function collecterCoupe(env,D,code,now,manuel){
   const cle = cleCoupe(sp.json,cp[2]); if (!cle) return {inactive:true};       // compétition hors saison : rien n'est écrit
   const lim = now + D.HORIZON, ev = await getJ(OD_URL + "/sports/" + cle + "/events?apiKey=" + env.ODDS_KEY);
   if (!ev.ok || !Array.isArray(ev.json)) return {erreur:"événements : " + ev.status};
+  // fréquence adaptée : si le premier match de la coupe est dans plus de 24 h et qu'un relevé de moins de 13 h existe déjà, on ne dépense pas de crédit
+  { const proches = ev.json.map(e => Date.parse(e.commence_time)).filter(t => t > now && t < now + D.HORIZON).sort((x,y) => x - y);
+    if (proches.length && proches[0] > now + 24*3600e3 && prev && Array.isArray(prev.events) && prev.events.length && now - prev.t < 13*3600e3) return {saute:"loin",premier:proches[0]}; }
   if (!ev.json.some(e => { const t = Date.parse(e.commence_time); return t > now && t < lim; })) { await env.FOOT.put("snap:" + code,JSON.stringify({t:now,name:cp[1],events:[],cle})); return {events:0}; }
   const od = await getJ(OD_URL + "/sports/" + cle + "/odds/?bookmakers=" + D.BK + "&markets=h2h&oddsFormat=decimal&apiKey=" + env.ODDS_KEY), tc = Date.now();
   if (!od.ok || !Array.isArray(od.json)) return {erreur:"cotes : " + od.status};
@@ -406,7 +409,7 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
     const sansCotes = [];      // matchs de coupe listés mais sans cotes françaises complètes : affichés pour information, aucun pronostic
     for (const cp of COUPES) { const sn = await kget(env,"snap:" + cp[0],null); if (sn && Array.isArray(sn.ecartes)) sn.ecartes.forEach(x => { const k = Date.parse(x.ko); if (k > now && k < now + D.HORIZON) sansCotes.push({lg:cp[1],h:x.h,a:x.a,ko:x.ko,bk:x.bk}); }); }
     sansCotes.sort((x,y) => Date.parse(x.ko) - Date.parse(y.ko));
-    return json({t:now,version:PRONOS_VERSION,seuils:FIAB,fraich:FRAICH,statutFiabilite:STATUT_FIABILITE,marches:MARCHES,upcoming:up,sansCotes,credits:await kget(env,"credits",null)});
+    return json({t:now,version:PRONOS_VERSION,seuils:FIAB,fraich:FRAICH,statutFiabilite:STATUT_FIABILITE,marches:MARCHES,upcoming:up,sansCotes,verif:((await kget(env,"lastTick",null)) || {}).t || null,credits:await kget(env,"credits",null)});
   }
   if (p === "/api/pronos/history") {
     const G = await chargerGroupes(env), res = {}, out = [];

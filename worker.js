@@ -378,9 +378,15 @@ async function tick(env){
   try { log.live = await liveTask(env,now); } catch(e) { log.errLive = String(e.message||e); }
   try { log.results = await results(env,now,false); } catch(e) { log.errRes = String(e.message||e); }
   let analysed = false;
-  if (q.todo.length) {
+  // Compétitions sans match dans les 72 h (ou déjà relevées récemment) : vérifiées d'un coup avec l'appel gratuit « events » (0 crédit), jusqu'à 4 par passage ;
+  // on s'arrête dès qu'une compétition demande un vrai relevé de cotes (1 crédit) ou échoue. Mêmes analyses, même ordre, mêmes calculs.
+  for (let i = 0; i < 4 && q.todo.length; i++) {
     const code = q.todo.shift(); analysed = true;
-    try { log.analyse = code; log.res = await analyseLeague(env,LG.filter(l => l[0] === code)[0]); } catch(e) { log.errAna = code + " : " + String(e.message||e); }
+    try {
+      log.analyse = code; const r = await analyseLeague(env,LG.filter(l => l[0] === code)[0]); log.res = r;
+      const vide = r && (r.skipped || (r.events === 0 && Object.keys(r).length === 1));
+      if (!vide) break;
+    } catch(e) { log.errAna = code + " : " + String(e.message||e); break; }
   }
   // pronostics : uniquement sur un tick sans analyse (budget d'appels séparé), isolés par try/catch ; aucune écriture dans « queue »
   if (!analysed) { try { log.pron = await cycle(env,PD,now); } catch(e) { log.errPron = String(e.message||e); } }
