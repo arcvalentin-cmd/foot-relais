@@ -355,8 +355,21 @@ if (existsSync(SITE)) {
       else {
         const nInd = (t.match(/heure d’observation indisponible/g) || []).length; if (process.env.DEBUG) writeFileSync("/tmp/cartes.txt",t);
         verif("Site, cartes : « vu » absent → « heure d’observation indisponible » (tuile et note), sans repli sur l'heure du bookmaker",nInd === 2 && /Cote du pronostic : heure d’observation indisponible\. C’est la dernière fois/.test(t),nInd + " occurrence(s)");
-        verif("Site, cartes : formulation « Vue par The Odds API il y a … » avec la précision « pas l’heure de sa modification chez le bookmaker »",/Vue par The Odds API il y a \d+ (h \d+ )?min \(cote du pronostic\)\. C’est la dernière fois que The Odds API a observé cette cote, pas l’heure de sa modification chez le bookmaker/.test(t));
-        verif("Site, cartes : aucune valeur « undefined » ou « NaN »",!/undefined|NaN/.test(t));
+        const t2 = afficher({pronos:up.j,history:hist.j,contexte:ctx.j},"","TAB='pronos';render();JOUR='Demain';render()",tApres) || "";
+        verif("Site, cartes : formulation « Vue par The Odds API il y a … » avec la précision « pas l’heure de sa modification chez le bookmaker »",/Vue par The Odds API il y a \d+ (h \d+ )?min \(cote du pronostic\)\. C’est la dernière fois que The Odds API a observé cette cote, pas l’heure de sa modification chez le bookmaker/.test(t2));
+        verif("Site, cartes : aucune valeur « undefined » ou « NaN »",!/undefined|NaN/.test(t) && !/undefined|NaN/.test(t2));
+        // nouvelle présentation : chiffres affichés = chiffres du relais, rien d'ajouté
+        const fr0 = x => Math.round(x*100).toLocaleString("fr-FR") + " %", fr2 = x => x.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2});
+        const code = k => k === "H" ? "1" : (k === "D" ? "N" : "2"), lab = p => p.pick === "H" ? "Victoire " + p.home : (p.pick === "A" ? "Victoire " + p.away : "Match nul"), Nv = n => n[0].toUpperCase() + n.slice(1);
+        const jj = d => { const x = new Date(d); return x.getFullYear() + "-" + x.getMonth() + "-" + x.getDate(); }, demain = jj(tApres + 864e5);
+        const L = up.j.upcoming.filter(p => jj(p.ko) === demain), top = L.reduce((a,p) => p.p[p.pick] > a.p[a.pick] ? p : a,L[0]), esc = x => x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+        verif("Site, carte principale : pronostic, fiabilité et probabilité identiques au relais",new RegExp("Pronostic " + code(top.pick) + " " + esc(lab(top)) + " Fiabilité " + Nv(top.niveau) + " Probabilité " + esc(fr0(top.p[top.pick]))).test(t2),top.id);
+        verif("Site, carte principale : barre 1/N/2 avec les pourcentages exacts du relais",t2.includes("1 · " + fr0(top.p.H) + " N · " + fr0(top.p.D) + " 2 · " + fr0(top.p.A)));
+        verif("Site, carte principale : probabilités présentées comme celles du marché (pas d'un « modèle »)",/Probabilités du marché (Pinnacle|moyenne des bookmakers français), marge retirée/.test(t2) && !/Probabilités du modèle/.test(t2));
+        const lignes = L.filter(p => p !== top), ok = lignes.filter(p => { const j = p.jouable && p.jouable[p.pick]; return t2.includes(p.home + " – " + p.away + " " + lab(p) + " " + code(p.pick) + " " + fr0(p.p[p.pick]) + " " + Nv(p.niveau) + " " + (j ? fr2(j.o) + " " + j.bk : "non coté")); });
+        verif("Site, cartes compactes : issue, probabilité, fiabilité et cote Betclic / Winamax identiques au relais (" + lignes.length + " lignes)",lignes.length > 0 && ok.length === lignes.length,lignes.filter(p => !ok.includes(p)).map(p => p.id).join(", "));
+        verif("Site : aucune rubrique « Mes paris », aucune « valeur » ni mise affichée",!/Mes paris|Valeur estimée|\bmises?\b(?! à jour)/i.test(t + " " + t2));
+        verif("Site : sélecteur de jours et résumé du jour cohérents avec les pronostics du relais",new RegExp("Demain " + L.length + " matchs? .*" + L.length + " pronostics? " + L.filter(p => p.niveau === "élevée").length + " fiabilité élevée " + L.filter(p => p.niveau === "modérée").length + " modérée " + L.filter(p => p.niveau === "faible").length + " faible").test(t2));
       } }
     // écran État de production, 3 situations : tout indisponible / tout identique / tout différent
     const GH = "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f";      // empreinte git du contenu « abc » (git hash-object)
