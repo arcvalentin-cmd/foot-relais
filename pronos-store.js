@@ -223,10 +223,10 @@ export async function collecterCoupe(env,D,code,now,manuel){
   if (!ev.json.some(e => { const t = Date.parse(e.commence_time); return t > now && t < lim; })) { await env.FOOT.put("snap:" + code,JSON.stringify({t:now,name:cp[1],events:[],cle})); return {events:0}; }
   const od = await getJ(OD_URL + "/sports/" + cle + "/odds/?bookmakers=" + D.BK + "&markets=h2h&oddsFormat=decimal&apiKey=" + env.ODDS_KEY), tc = Date.now();
   if (!od.ok || !Array.isArray(od.json)) return {erreur:"cotes : " + od.status};
-  const out = [];
-  for (const e of od.json) { const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue; const a = D.analyseCote(e); if (!a) continue; out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:null,d:null,hc:null,ac:null}); }
-  await env.FOOT.put("snap:" + code,JSON.stringify({t:tc,name:cp[1],events:out,cle}));
-  return {events:out.length};
+  const out = []; let lus = 0, sansAnalyse = 0;
+  for (const e of od.json) { const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue; lus++; const a = D.analyseCote(e); if (!a) { sansAnalyse++; continue; } out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:null,d:null,hc:null,ac:null}); }
+  await env.FOOT.put("snap:" + code,JSON.stringify({t:tc,name:cp[1],events:out,cle,lus,sansAnalyse}));
+  return {events:out.length,lus,sansAnalyse};
 }
 
 /* ---------- collecte manuelle depuis Pronos IA (bouton « Collecter les cotes ») ----------
@@ -278,7 +278,8 @@ async function diagnostic(env,D,json){
       if (!e.ok || !Array.isArray(e.json)) return {code:l[0],nom:l[1],cle:l[2],erreur:"événements : " + (e.json && e.json.message || e.status)};
       const dans = e.json.filter(x => { const t = Date.parse(x.commence_time); return t > now && t < lim; }).sort((a,b) => Date.parse(a.commence_time) - Date.parse(b.commence_time));
       const tous = e.json.map(x => Date.parse(x.commence_time)).filter(t => t > now).sort((a,b) => a - b);
-      return {code:l[0],nom:l[1],cle:l[2],total_a_venir:tous.length,dans_72h:dans.length,prochain:tous[0] ? new Date(tous[0]).toISOString() : null,matchs_72h:dans.slice(0,12).map(x => ({h:x.home_team,a:x.away_team,ko:x.commence_time}))};
+      const sn = await kget(env,"snap:" + l[0],null), snap = sn ? {age_min:Math.round((now - sn.t)/60e3),pronostics:Array.isArray(sn.events) ? sn.events.length : 0,cotes_lues:sn.lus == null ? null : sn.lus,sans_analyse:sn.sansAnalyse == null ? null : sn.sansAnalyse} : null;
+      return {code:l[0],nom:l[1],cle:l[2],snap,total_a_venir:tous.length,dans_72h:dans.length,prochain:tous[0] ? new Date(tous[0]).toISOString() : null,matchs_72h:dans.slice(0,12).map(x => ({h:x.home_team,a:x.away_team,ko:x.commence_time}))};
     }));
   }
   if (!env.FD_KEY) out.fd = {erreur:"clé football-data absente du relais"};
