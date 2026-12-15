@@ -135,10 +135,30 @@ verif("Une correction faite après le coup d'envoi n'est jamais retenue",PHOTO.v
     const noyau = {pick:p.pick,p:p.p,niveau:p.niveau,ref:p.ref,ecart:p.ecart};
     if (!ref.noyau) ref.noyau = noyau;
     verif("Cotes affichées, " + cas + " : pronostic, probabilités et fiabilité identiques aux autres combinaisons",JSON.stringify(noyau) === JSON.stringify(ref.noyau),JSON.stringify(noyau));
+    verif("Cotes affichées, " + cas + " : heure d'observation = heure du marché",["H","D","A"].every(k => p.jouable[k] === null || p.jouable[k].vu === lu));
     verif("Cotes affichées, " + cas + " : un bookmaker incomplet est écarté de tous les calculs",!p.sources.bookmakers.some(b => (b.key === "betclic_fr" && eb !== "complet") || (b.key === "winamax_fr" && ew !== "complet")));
     res.push({cas,affiche:vu,nFR:p.nFR,niveau:p.niveau,cout:p.cout});
   }
-  PHOTO.combinaisons_betclic_winamax = res; }
+  PHOTO.combinaisons_betclic_winamax = res;
+  /* heure d'observation : JAMAIS l'heure du bookmaker (ub) à la place de celle du marché (um) ; maj garde son comportement d'origine */
+  const HB = "2026-12-15T07:00:00Z", HM = "2026-12-15T08:55:00Z", variantes = {}, noyaux = {};
+  for (const [nom,mlu] of [["marché présent",HM],["marché absent",undefined],["marché invalide","pas-une-date"]]) {
+    const w = {key:"winamax_fr",title:"Winamax",last_update:HB,markets:[{key:"h2h",last_update:mlu,outcomes:[{name:"Rennes",price:1.72},{name:"Draw",price:3.55},{name:"Nice",price:4.65}]}]};
+    const e = {id:"vu",home_team:"Rennes",away_team:"Nice",commence_time:"2026-12-16T20:00:00Z",bookmakers:autres.concat([w])};
+    const a = analyseRelais(e), p = PR.pronostiquer({e,a,pr:null},"1x2"), wb = a.play.find(b => b.key === "winamax_fr");
+    variantes[nom] = {vu:p.jouable.H.vu,maj:p.jouable.H.maj,upd_relais:wb.upd};
+    noyaux[nom] = JSON.stringify({pick:p.pick,p:p.p,niveau:p.niveau,cout:p.cout,best:{H:p.best.H.o,D:p.best.D.o,A:p.best.A.o},ecart:p.ecart,disp:p.disp,nFR:p.nFR,moinsCher:p.moinsCher});
+  }
+  verif("Heure d'observation : marché présent → affichée (heure du marché)",variantes["marché présent"].vu === HM);
+  verif("Heure d'observation : marché absent → « indisponible », JAMAIS l'heure du bookmaker",variantes["marché absent"].vu === null,JSON.stringify(variantes["marché absent"]));
+  verif("Heure d'observation : heure du marché invalide → « indisponible », jamais l'heure du bookmaker",variantes["marché invalide"].vu === null,JSON.stringify(variantes["marché invalide"]));
+  verif("Champ maj : comportement d'origine conservé (heure du marché, sinon celle du bookmaker, comme le relais)",Object.values(variantes).every(v => v.maj === (v.upd_relais || null)) && variantes["marché absent"].maj === HB && variantes["marché présent"].maj === HM);
+  verif("Heure d'observation : pronostic, probabilités, fiabilité, coût et cotes identiques quel que soit l'horodatage",new Set(Object.values(noyaux)).size === 1);
+  PHOTO.heure_observation = variantes; }
+{ const code = f => readFileSync(join(RACINE,f),"utf8").split("\n").map(l => l.replace(/\/\/.*$/,"")).join("\n");
+  const nP = (code("pronos.js").match(/\bvu\b/g) || []).length, autres = ["pronos-store.js","contexte.js","stats.js","worker.js","lib.js"].filter(f => /\.vu\b|\bvu\s*:/.test(code(f)));
+  verif("« vu » informatif : utilisé à un seul endroit de pronos.js (sa création), lu par aucun calcul ni aucun autre fichier du relais",nP === 1 && !autres.length,"pronos.js : " + nP + " ; autres : " + autres.join(", "));
+  verif("« vu » absent des métadonnées de l'historique (aucun usage dans le bilan ni les statistiques)",!/\bvu\b/.test(PR.metaPron.toString()) && !/\bvu\b/.test(PR.bilan.toString())); }
 
 /* =========================================================================
    3. SCÉNARIO COMPLET : 3 heures de fonctionnement du relais (cron toutes les 15 min)
@@ -307,16 +327,16 @@ if (existsSync(SITE)) {
   verif("Site : un seul taux de réussite, championnats et coupes mélangés",R.some(r => /^X/.test(r.lc)) && bSite.global.n === items.filter(i => i.res).length);
   // rendu RÉEL du site (navigateur sans écran), réseau simulé : regles = code JS qui peut répondre à une adresse avant les réponses par défaut
   const CHROME = [process.env.CHROME,"/usr/bin/google-chrome","/usr/bin/chromium","/usr/bin/chromium-browser"].filter(Boolean).find(x => existsSync(x));
-  const afficher = (donnees,regles,fin) => {
+  const afficher = (donnees,regles,fin,tPage) => {
     const D = mkdtempSync(join(tmpdir(),"pronos-site-"));
-    const inj = "<script>(function(){var T=" + H.t + ",D=" + JSON.stringify(donnees).replace(/</g,"\\u003c") + ";Date.now=function(){return T};try{localStorage.setItem('pl_tok','test')}catch(e){}" +
+    const inj = "<script>(function(){var T=" + (tPage || H.t) + ",D=" + JSON.stringify(donnees).replace(/</g,"\\u003c") + ";Date.now=function(){return T};try{localStorage.setItem('pl_tok','test')}catch(e){}" +
       "var rep=function(o){return Promise.resolve(new Response(typeof o==='string'?o:JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}}))};" +
       "window.fetch=function(u){u=String(u&&u.url||u);" + (regles || "") + "var k=u.indexOf('/api/pronos/history')>-1?'history':(u.indexOf('/api/pronos/contexte')>-1?'contexte':'pronos');return rep(D[k])};" +
       "addEventListener('load',function(){setTimeout(function(){" + fin + "},300)})})();</script>";
     writeFileSync(join(D,"index.html"),html.replace("<script>",inj + "<script>"));
     let dom = "";
     try { dom = execFileSync(CHROME,["--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--disable-component-update","--disable-features=Translate,OptimizationHints,MediaRouter","--blink-settings=imagesEnabled=false","--virtual-time-budget=5000","--dump-dom","file://" + join(D,"index.html")],{encoding:"utf8",timeout:60000,stdio:["ignore","pipe","ignore"]}); } catch(e) { dom = ""; }
-    return dom ? dom.replace(/<[^>]+>/g," ").replace(/&nbsp;|\u202f|\u00a0/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ") : null;
+    return dom ? dom.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|\u202f|\u00a0/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ") : null;
   };
   if (!CHROME) NONFAIT.push("Affichage réel du site (Historique, État de production) : aucun navigateur Chrome/Chromium trouvé (variable CHROME pour en indiquer un)");
   else {
@@ -327,6 +347,17 @@ if (existsSync(SITE)) {
       verif("Site, Historique affiché : les nouveaux pronostics montrent la cote Betclic / Winamax enregistrée",/Victoire AS Monaco · faible · 49 % · cote 1,88 Winamax/.test(texte),(texte.match(/Victoire AS Monaco · faible[^✓✗]{0,40}/) || ["(introuvable)"])[0]);      // Monaco – Lille : meilleure cote française = Unibet 2,30, mais on doit voir Winamax 1,88
       verif("Site, Historique affiché : aucune erreur d'affichage (pas de « undefined » ni « NaN »)",!/undefined|NaN/.test(texte));
     }
+    // cartes Pronostics : heure d'observation affichée depuis « vu » uniquement ; « vu » manquant (alors que maj existe) → « indisponible »
+    { const upm = JSON.parse(JSON.stringify(up.j)), psg = upm.upcoming.find(p => p.id === "fl1-psg-nan");
+      psg.jouable.H.vu = null;      // maj reste renseigné : l'affichage ne doit PAS s'en servir
+      const t = afficher({pronos:upm,history:hist.j,contexte:ctx.j},"","TAB='pronos';render()",tApres);
+      if (!t) NONFAIT.push("Affichage réel des cartes : le navigateur n'a rien renvoyé");
+      else {
+        const nInd = (t.match(/heure d’observation indisponible/g) || []).length; if (process.env.DEBUG) writeFileSync("/tmp/cartes.txt",t);
+        verif("Site, cartes : « vu » absent → « heure d’observation indisponible » (tuile et note), sans repli sur l'heure du bookmaker",nInd === 2 && /Cote du pronostic : heure d’observation indisponible\. C’est la dernière fois/.test(t),nInd + " occurrence(s)");
+        verif("Site, cartes : formulation « Vue par The Odds API il y a … » avec la précision « pas l’heure de sa modification chez le bookmaker »",/Vue par The Odds API il y a \d+ (h \d+ )?min \(cote du pronostic\)\. C’est la dernière fois que The Odds API a observé cette cote, pas l’heure de sa modification chez le bookmaker/.test(t));
+        verif("Site, cartes : aucune valeur « undefined » ou « NaN »",!/undefined|NaN/.test(t));
+      } }
     // écran État de production, 3 situations : tout indisponible / tout identique / tout différent
     const GH = "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f";      // empreinte git du contenu « abc » (git hash-object)
     const vers = {id:"2a4edd44-0000-4000-8000-000000000000",tag:null,date:"2026-12-15T10:20:00.000Z"}, COM = "c0ffee1234567890c0ffee1234567890c0ffee12";

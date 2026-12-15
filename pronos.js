@@ -32,6 +32,7 @@ const K3 = ["H","D","A"];
 export const PRINCIPAUX = Object.freeze(["betclic_fr","winamax_fr"]);
 const r4 = x => x == null ? null : Math.round(x*1e4)/1e4;
 
+const heureMarche = x => (typeof x === "string" || typeof x === "number") && x !== "" && Number.isFinite(typeof x === "number" ? x : Date.parse(x)) ? x : null;
 function argmax(p){ let b = null; K3.forEach(k => { if (p[k] != null && (b === null || p[k] > p[b])) b = k; }); return b; }
 
 /* ---------- pronostic d'un match à partir d'une analyse de cotes ---------- */
@@ -72,7 +73,9 @@ function pronostiquer1x2(ev){
   if (ecart < FIAB.ecartMin && niv > 0) { niv = 0; raisons.push("Plafonné à « faible » : match très serré (écart de " + (ecart*100).toFixed(1).replace(".",",") + " points entre les deux premières issues)."); }
   const moins = K3.slice().sort((x,y) => cout[x] - cout[y])[0];
   const jouable = {};      // meilleure cote Betclic / Winamax par issue (null si aucun des deux ne cote l'issue)
-  for (const k of K3) { let j = null; play.forEach(b => { if (PRINCIPAUX.indexOf(b.key) > -1 && b.o && b.o[k] > 1 && (!j || b.o[k] > j.o)) j = {o:b.o[k], bk:b.name, maj:b.upd || null}; }); jouable[k] = j; }
+  // vu = heure du MARCHÉ seule (champ um du relais : « dernière fois que The Odds API a vu cette cote »), jamais l'heure du bookmaker (ub, obsolète) ;
+  // null si absente ou invalide. INFORMATIF : aucun calcul, aucune sélection, aucun filtre ne l'utilise. maj garde son comportement d'origine.
+  for (const k of K3) { let j = null; play.forEach(b => { if (PRINCIPAUX.indexOf(b.key) > -1 && b.o && b.o[k] > 1 && (!j || b.o[k] > j.o)) j = {o:b.o[k], bk:b.name, maj:b.upd || null, vu:heureMarche(b.um)}; }); jouable[k] = j; }
   const pin = (a.books || []).filter(b => b.key === "pinnacle")[0];
   const sources = {ref:ref === "pinnacle" ? "Pinnacle (marge retirée, méthode proportionnelle)" : "moyenne des bookmakers français (marge retirée)", pinMaj:pin ? (pin.upd || null) : null,
     bookmakers:play.map(b => ({key:b.key, nom:b.name, maj:b.upd || null})), modele:pm ? "modèle statistique de buts (Poisson), utilisé seulement comme second avis" : null};
