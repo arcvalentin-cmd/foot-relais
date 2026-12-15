@@ -1,5 +1,5 @@
 // Stockage et tâches des PRONOSTICS (relais). Module INDÉPENDANT du moteur Value : il n'importe rien de worker.js ni de lib.js,
-// n'écrit que sous les préfixes pr:, pres:, plog:, pconf: (et les clés lastrec et pact, cette dernière = compteur de la collecte manuelle), ne lit que les instantanés d'analyse déjà collectés
+// n'écrit que sous les préfixes pr:, pres:, plog:, pconf: (et les clés lastrec, pact = compteur de la collecte manuelle, pcq = file des coupes, snap:X… = instantanés des coupes, jamais lus par le moteur Value), ne lit que les instantanés d'analyse déjà collectés
 // (donc aucun crédit The Odds API en plus) et n'a aucune route de suppression ni de modification.
 //   pr:<marché>:<id>:v<n>  pronostic figé. v1 = avis initial. Une correction crée v2, v3… (jamais d'écrasement).
 //   pres:<id>              résultat réel du match (score), écrit une seule fois.
@@ -84,6 +84,9 @@ export async function cycle(env,D,now){
     out.rec = await enregistrer(env,D,now);
     if (nouveau && out.rec < MAX_PAR_PASSE) await env.FOOT.put("lastrec",JSON.stringify(cr.t));
   }
+  { const hU = new Date(now).getUTCHours(), slot = new Date(now).toISOString().slice(0,10) + (hU >= 18 ? "b" : "");
+    if (hU >= 6) { try { let q = await kget(env,"pcq",{slot:"",todo:[]}); if (q.slot !== slot) q = {slot,todo:COUPES.map(c => c[0])};
+      if (q.todo.length) { const cd = q.todo.shift(); out.coupe = await collecterCoupe(env,D,cd,now,false); await env.FOOT.put("pcq",JSON.stringify(q)); } } catch(e) { out.errCoupe = String(e.message || e); } } }
   if (out.rec === undefined || out.rec < MAX_PAR_PASSE) out.res = await resoudre(env,D,now);      // à chaque passage : le résultat est inscrit dès que la source indique « terminé »
   return out;
 }
@@ -133,6 +136,35 @@ export async function resoudre(env,D,now){
   return n;
 }
 
+/* ---------- coupes nationales : affichage d'information seulement ----------
+   Collectées comme les championnats (mêmes bookmakers, mêmes deux passages par jour) mais JAMAIS enregistrées dans l'historique ni dans
+   les statistiques : un 1X2 se joue sur 90 minutes, or aucune source gratuite ne donne le score à 90 minutes (prolongations, tirs au but).
+   Écriture propre : snap:<code> (le moteur Value ne lit que ses six championnats) et la file pcq. Coût : /sports et /events gratuits ;
+   1 crédit par coupe qui a des matchs dans les 72 h ; ignorée si moins de 100 crédits (50 en manuel). */
+export const COUPES = [["XCDR","Copa del Rey","Copa del Rey"],["XEFL","EFL Cup","EFL Cup"],["XCIT","Coppa Italia","Coppa Italia"],["XCDF","Coupe de France","Coupe de France"],["XDFB","DFB-Pokal","DFB-Pokal"]];
+const LGP = D => D.LG.concat(COUPES.map(c => [c[0],c[1],null,true]));      // championnats + coupes (lecture / affichage)
+const OD_URL = "https://api.the-odds-api.com/v4";
+async function getJ(u){ try { const r = await fetch(u); let j = null; try { j = await r.json(); } catch(e) {} return {ok:r.ok,status:r.status,json:j}; } catch(e) { return {ok:false,status:0,json:null}; } }
+const cleCoupe = (sports,titre) => { const s = Array.isArray(sports) ? sports.filter(x => x.active && /^soccer/.test(x.key) && String(x.title).toLowerCase() === titre.toLowerCase())[0] : null; return s ? s.key : null; };
+export async function collecterCoupe(env,D,code,now,manuel){
+  const cp = COUPES.filter(c => c[0] === code)[0]; if (!cp) return {erreur:"coupe inconnue"};
+  if (!env.ODDS_KEY || typeof D.analyseCote !== "function" || !D.BK) return {erreur:"collecte indisponible"};
+  const cr = await kget(env,"credits",null);
+  if (cr && cr.rem != null && cr.rem < (manuel ? 50 : 100)) return {saute:"crédits",rem:cr.rem};
+  const prev = await kget(env,"snap:" + code,null); if (prev && now - prev.t < 25*60e3) return {saute:"récent"};
+  const sp = await getJ(OD_URL + "/sports?apiKey=" + env.ODDS_KEY); if (!sp.ok) return {erreur:"sports : " + sp.status};
+  const cle = cleCoupe(sp.json,cp[2]); if (!cle) return {inactive:true};       // compétition hors saison : rien n'est écrit
+  const lim = now + D.HORIZON, ev = await getJ(OD_URL + "/sports/" + cle + "/events?apiKey=" + env.ODDS_KEY);
+  if (!ev.ok || !Array.isArray(ev.json)) return {erreur:"événements : " + ev.status};
+  if (!ev.json.some(e => { const t = Date.parse(e.commence_time); return t > now && t < lim; })) { await env.FOOT.put("snap:" + code,JSON.stringify({t:now,name:cp[1],events:[],cle})); return {events:0}; }
+  const od = await getJ(OD_URL + "/sports/" + cle + "/odds/?bookmakers=" + D.BK + "&markets=h2h&oddsFormat=decimal&apiKey=" + env.ODDS_KEY), tc = Date.now();
+  if (!od.ok || !Array.isArray(od.json)) return {erreur:"cotes : " + od.status};
+  const out = [];
+  for (const e of od.json) { const t = Date.parse(e.commence_time); if (!(t > now && t < lim)) continue; const a = D.analyseCote(e); if (!a) continue; out.push({e:{id:e.id,home_team:e.home_team,away_team:e.away_team,commence_time:e.commence_time},a,pr:null,d:null,hc:null,ac:null}); }
+  await env.FOOT.put("snap:" + code,JSON.stringify({t:tc,name:cp[1],events:out,cle}));
+  return {events:out.length};
+}
+
 /* ---------- collecte manuelle depuis Pronos IA (bouton « Collecter les cotes ») ----------
    Lance la MÊME analyse que « Tout actualiser » de Foot Analyst (D.analyse = analyseLeague du relais, manual=true), ligue par ligue.
    Garde-fous côté relais : crédits restants ≥ 50, 30 min minimum entre deux lancements, 3 lancements par jour (jour UTC),
@@ -150,7 +182,7 @@ async function actualiser(url,request,env,D,json){
     const n = st.jour === jour ? (st.n || 0) : 0;
     if (n >= ACT_MAX_JOUR) return json({refus:"quota",message:"Limite de "+ACT_MAX_JOUR+" collectes manuelles par jour atteinte. Les collectes automatiques continuent (vers 7 h et 19 h)."});
     await env.FOOT.put("pact",JSON.stringify({last:now,jour,n:n+1,ouvert:now}));
-    return json({ok:true,ligues:D.LG.map(l => [l[0],l[1]]),rem:cr ? cr.rem : null,restantes_aujourdhui:ACT_MAX_JOUR - n - 1});
+    return json({ok:true,ligues:D.LG.map(l => [l[0],l[1]]).concat(COUPES.map(c => [c[0],c[1]])),rem:cr ? cr.rem : null,restantes_aujourdhui:ACT_MAX_JOUR - n - 1});
   }
   if (!st.ouvert || now - st.ouvert > ACT_FENETRE) return json({refus:"session",message:"Aucune collecte en cours : relance depuis le bouton."},403);
   if (etape === "fin") {
@@ -158,6 +190,7 @@ async function actualiser(url,request,env,D,json){
     await env.FOOT.put("pact",JSON.stringify(Object.assign({},st,{ouvert:0})));
     return json({ok:true,enregistres:rec});
   }
+  if (code && COUPES.some(c => c[0] === code)) { try { return json({code,ok:true,res:await collecterCoupe(env,D,code,now,true)}); } catch(e) { return json({code,ok:false,erreur:String(e.message || e)}); } }
   const lg = code && D.LG.filter(l => l[0] === code)[0];
   if (!lg) return json({error:"compétition inconnue"},400);
   try { const r = await D.analyse(env,lg,true); return json({code,ok:true,res:r}); }
@@ -174,7 +207,9 @@ async function diagnostic(env,D,json){
   else {
     const sp = await get(OD + "/sports?apiKey=" + env.ODDS_KEY);
     out.odds.football_actifs = sp.ok && Array.isArray(sp.json) ? sp.json.filter(x => /^soccer/.test(x.key) && x.active).map(x => ({cle:x.key,titre:x.title})) : {erreur:"sports : " + sp.status};
-    out.odds.ligues = await Promise.all(D.LG.map(async l => {
+    const cibles = D.LG.map(l => [l[0],l[1],l[2]]).concat(COUPES.map(c => [c[0],c[1],cleCoupe(sp.json,c[2])]));
+    out.odds.ligues = await Promise.all(cibles.map(async l => {
+      if (!l[2]) return {code:l[0],nom:l[1],cle:null,total_a_venir:0,dans_72h:0,prochain:null,matchs_72h:[],hors_saison:true};
       const e = await get(OD + "/sports/" + l[2] + "/events?apiKey=" + env.ODDS_KEY);
       if (!e.ok || !Array.isArray(e.json)) return {code:l[0],nom:l[1],cle:l[2],erreur:"événements : " + (e.json && e.json.message || e.status)};
       const dans = e.json.filter(x => { const t = Date.parse(x.commence_time); return t > now && t < lim; }).sort((a,b) => Date.parse(a.commence_time) - Date.parse(b.commence_time));
@@ -205,7 +240,7 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
   if (p.startsWith("/api/pronos") && request.method !== "GET" && !(p === "/api/pronos/version" && request.method === "POST")) return json({error:"méthode non autorisée : l'historique est en lecture seule"},405);
   if (p === "/api/pronos") {
     const now = Date.now(), G = await chargerGroupes(env), up = [];
-    for (const l of D.LG) {
+    for (const l of LGP(D)) {
       const s = await kget(env,"snap:"+l[0],null); if (!s || !Array.isArray(s.events)) continue;
       for (const x of s.events) {
         const ko = Date.parse(x.e.commence_time); if (!(ko > now && ko < now + D.HORIZON)) continue;
@@ -213,7 +248,7 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
           const pr = pronostiquer(x,m); if (!pr) continue;
           const g = G.get(m + ":" + pr.id);
           const fr = fraicheur(s.t,now);
-          up.push(Object.assign({},pr,{m,lc:l[0],lg:l[1],st:s.t,hc:x.hc || null,ac:x.ac || null,em:s.emblem || null,age:fr.age,fraicheur:fr.niveau,initial:g?g.versions[0]:null,nver:g?g.versions.length:0}));
+          up.push(Object.assign({},pr,{m,coupe:l[3] === true,lc:l[0],lg:l[1],st:s.t,hc:x.hc || null,ac:x.ac || null,em:s.emblem || null,age:fr.age,fraicheur:fr.niveau,initial:g?g.versions[0]:null,nver:g?g.versions.length:0}));
         }
       }
     }
