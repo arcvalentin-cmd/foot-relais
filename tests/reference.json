@@ -29,21 +29,21 @@
   "anomalies": [],
   "informations": [],
   "ok": true,
-  "pronostics": 10,
-  "resultats": 9
+  "pronostics": 11,
+  "resultats": 10
  },
  "bilan_affiche": {
   "global": {
-   "brier": 0.667098924444,
+   "brier": 0.639811296,
    "ic": {
-    "hi": 0.733348708199,
-    "lo": 0.188778519771,
-    "p": 0.444444444444
+    "hi": 0.763406910989,
+    "lo": 0.236593089011,
+    "p": 0.5
    },
-   "n": 9,
-   "ok": 4,
-   "probMoy": 0.538711111111,
-   "taux": 0.444444444444
+   "n": 10,
+   "ok": 5,
+   "probMoy": 0.5336,
+   "taux": 0.5
   },
   "ordreOk": null,
   "parNiveau": {
@@ -60,28 +60,28 @@
     "taux": 0.4
    },
    "modérée": {
-    "brier": 0.697712185,
+    "brier": 0.596549003333,
     "ic": {
-     "hi": 0.905468795361,
-     "lo": 0.0945312046392,
-     "p": 0.5
+     "hi": 0.938508055979,
+     "lo": 0.207659598808,
+     "p": 0.666666666667
     },
-    "n": 2,
-    "ok": 1,
-    "probMoy": 0.4116,
-    "taux": 0.5
+    "n": 3,
+    "ok": 2,
+    "probMoy": 0.436933333333,
+    "taux": 0.666666666667
    },
    "tous": {
-    "brier": 0.667098924444,
+    "brier": 0.639811296,
     "ic": {
-     "hi": 0.733348708199,
-     "lo": 0.188778519771,
-     "p": 0.444444444444
+     "hi": 0.763406910989,
+     "lo": 0.236593089011,
+     "p": 0.5
     },
-    "n": 9,
-    "ok": 4,
-    "probMoy": 0.538711111111,
-    "taux": 0.444444444444
+    "n": 10,
+    "ok": 5,
+    "probMoy": 0.5336,
+    "taux": 0.5
    },
    "élevée": {
     "brier": 0.758083375,
@@ -97,8 +97,8 @@
    }
   },
   "provisoire": true,
-  "resolus": 9,
-  "total": 10
+  "resolus": 10,
+  "total": 11
  },
  "collecte_manuelle": {
   "credits_depenses": 1,
@@ -200,6 +200,143 @@
    ]
   ]
  },
+ "combinaisons_betclic_winamax": [
+  {
+   "affiche": {
+    "A": null,
+    "D": null,
+    "H": null
+   },
+   "cas": "Betclic absent / Winamax absent",
+   "cout": {
+    "A": 0.0911,
+    "D": 0.0866,
+    "H": 0.0685
+   },
+   "nFR": 3,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": null,
+    "D": null,
+    "H": null
+   },
+   "cas": "Betclic absent / Winamax incomplet",
+   "cout": {
+    "A": 0.0911,
+    "D": 0.0866,
+    "H": 0.0685
+   },
+   "nFR": 3,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": "Winamax 4.65",
+    "D": "Winamax 3.55",
+    "H": "Winamax 1.72"
+   },
+   "cas": "Betclic absent / Winamax complet",
+   "cout": {
+    "A": 0.0711,
+    "D": 0.0866,
+    "H": 0.0576
+   },
+   "nFR": 4,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": null,
+    "D": null,
+    "H": null
+   },
+   "cas": "Betclic incomplet / Winamax absent",
+   "cout": {
+    "A": 0.0911,
+    "D": 0.0866,
+    "H": 0.0685
+   },
+   "nFR": 3,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": null,
+    "D": null,
+    "H": null
+   },
+   "cas": "Betclic incomplet / Winamax incomplet",
+   "cout": {
+    "A": 0.0911,
+    "D": 0.0866,
+    "H": 0.0685
+   },
+   "nFR": 3,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": "Winamax 4.65",
+    "D": "Winamax 3.55",
+    "H": "Winamax 1.72"
+   },
+   "cas": "Betclic incomplet / Winamax complet",
+   "cout": {
+    "A": 0.0711,
+    "D": 0.0866,
+    "H": 0.0576
+   },
+   "nFR": 4,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": "Betclic 4.6",
+    "D": "Betclic 3.65",
+    "H": "Betclic 1.71"
+   },
+   "cas": "Betclic complet / Winamax absent",
+   "cout": {
+    "A": 0.0811,
+    "D": 0.079,
+    "H": 0.0631
+   },
+   "nFR": 4,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": "Betclic 4.6",
+    "D": "Betclic 3.65",
+    "H": "Betclic 1.71"
+   },
+   "cas": "Betclic complet / Winamax incomplet",
+   "cout": {
+    "A": 0.0811,
+    "D": 0.079,
+    "H": 0.0631
+   },
+   "nFR": 4,
+   "niveau": "modérée"
+  },
+  {
+   "affiche": {
+    "A": "Winamax 4.65",
+    "D": "Betclic 3.65",
+    "H": "Winamax 1.72"
+   },
+   "cas": "Betclic complet / Winamax complet",
+   "cout": {
+    "A": 0.0711,
+    "D": 0.079,
+    "H": 0.0576
+   },
+   "nFR": 5,
+   "niveau": "modérée"
+  }
+ ],
  "contexte": {
   "info": "contexte d'affichage : non utilisé dans le pronostic, la fiabilité ni les statistiques",
   "matchs": {
@@ -1978,7 +2115,11 @@
   "worker.js:sim": "8a76dd7ec4b241dd",
   "worker.js:toks": "f3e6f7464cae2397"
  },
+ "empreinte_statistiques": {
+  "stats.js": "65cffc5164cb8b16"
+ },
  "enregistres_jour1": [
+  "ancien-ol-asm",
   "cdf-psg-lemans",
   "cdr-rm-tal",
   "fl1-asm-losc",
@@ -2373,9 +2514,40 @@
     "t": 1797327900000,
     "v": "p1.1",
     "ver": 1
+   },
+   {
+    "a": "AS Monaco",
+    "bk": "Unibet",
+    "c": 0.0492,
+    "h": "Lyon",
+    "id": "ancien-ol-asm",
+    "ko": "2026-12-13T09:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "m",
+    "nver": 1,
+    "o": 1.95,
+    "p": [
+     0.4876,
+     0.2702,
+     0.2422
+    ],
+    "pick": "H",
+    "ref": 1,
+    "t": 1797066000000,
+    "v": "p1.1",
+    "ver": 1
    }
   ],
   "res": {
+   "ancien-ol-asm": {
+    "ga": 1,
+    "gh": 2,
+    "k": "H",
+    "score": "2-1",
+    "t": 1797163200000
+   },
    "cdf-psg-lemans": {
     "final": "1-1",
     "ga": 1,

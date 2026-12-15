@@ -8,6 +8,9 @@ import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
 import {dirname, join} from "node:path";
 import vm from "node:vm";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync} from "node:fs";
+import {tmpdir} from "node:os";
 import {installer, H, avancer, fauxKV, fauxReseau, normaliser, differences} from "./outils.mjs";
 import {T0, L1, routeur} from "./temoins.mjs";
 
@@ -21,12 +24,20 @@ const W = (await import("../worker.js")).default;
 const lib = await import("../lib.js"), PR = await import("../pronos.js"), PS = await import("../pronos-store.js"), ST = await import("../stats.js"), CX = await import("../contexte.js");
 
 /* ---------- petits outils ---------- */
-const OK = [], KO = [], PHOTO = {};
+const OK = [], KO = [], NONFAIT = [], PHOTO = {};
 function verif(nom,cond,detail){ if (cond) OK.push(nom); else KO.push(nom + (detail ? " — " + detail : "")); }
 const ORIGIN = "https://arcvalentin-cmd.github.io";
 const KV = fauxKV();
 const env = {FOOT:KV,ODDS_KEY:"cle-odds",FD_KEY:"cle-fd",NINJAS_KEY:"cle-ninjas",APP_TOKEN:"jeton-admin",PRONOS_TOKEN:"jeton-pronos"};
 await KV.put("credits",JSON.stringify({rem:480,t:T0 - 3600e3}));
+// ANCIEN pronostic (format p1.1 d'avant le 15/12 : sans « jouable » ni état des cotes) et son résultat, déposés tels quels : ils ne doivent jamais être réécrits
+const ANCIEN = {v:"p1.1",m:"1x2",type:"simple",ver:1,id:"ancien-ol-asm",t:T0 - 3*864e5,gen:new Date(T0 - 3*864e5).toISOString(),st:T0 - 3*864e5 - 3600e3,ko:new Date(T0 - 2*864e5).toISOString(),lc:"FL1",lg:"Ligue 1",home:"Lyon",away:"AS Monaco",
+  pick:"H",p:{H:0.4876,D:0.2702,A:0.2422},pm:null,ref:"pinnacle",niveau:"modérée",statutFiabilite:"provisoire",raisons:["Probabilité de l’issue : 49 % (Pinnacle, marge retirée)."],
+  best:{H:{o:1.95,bk:"Unibet",maj:null},D:{o:3.5,bk:"Betclic",maj:null},A:{o:3.9,bk:"Winamax",maj:null}},cout:{H:0.0492,D:0.0543,A:0.0554},moinsCher:"H",nFR:4,disp:0.012,ecart:0.2174,sources:{ref:"Pinnacle",pinMaj:null,bookmakers:[],modele:null},seuils:PR.FIAB};
+const ANCIEN_META = {v:"p1.1",m:"1x2",ver:1,id:ANCIEN.id,t:ANCIEN.t,ko:ANCIEN.ko,lc:"FL1",lg:"Ligue 1",h:"Lyon",a:"AS Monaco",pick:"H",p:[0.4876,0.2702,0.2422],nv:"m",ref:1,o:1.95,bk:"Unibet",c:0.0492};
+await KV.put("pr:1x2:ancien-ol-asm:v1",JSON.stringify(ANCIEN),{metadata:ANCIEN_META});
+await KV.put("pres:ancien-ol-asm",JSON.stringify({gh:2,ga:1,k:"H",score:"2-1",t:T0 - 2*864e5 + 3*3600e3}),{metadata:{gh:2,ga:1,k:"H",score:"2-1",t:T0 - 2*864e5 + 3*3600e3}});
+const ANCIEN_OCTETS = KV.M.get("pr:1x2:ancien-ol-asm:v1").v, ANCIEN_META_OCTETS = JSON.stringify(KV.M.get("pr:1x2:ancien-ol-asm:v1").meta), ANCIEN_RES = KV.M.get("pres:ancien-ol-asm").v;
 async function api(path,{methode,jeton,corps,origine}={}){
   const r = await W.fetch(new Request("https://relais.test" + path,{method:methode || "GET",headers:Object.assign({Origin:origine || ORIGIN,"X-Token":jeton || ""},corps ? {"Content-Type":"application/json"} : {}),body:corps ? JSON.stringify(corps) : undefined}),env);
   let j = null; try { j = await r.json(); } catch(e) {}
@@ -54,6 +65,7 @@ const MOTEUR = ["LG","FR","BK","OD","W_MODEL","getJSON","fd","META_FIELDS","comp
 PHOTO.empreinte_moteur_value = {"lib.js":hash(readFileSync(join(RACINE,"lib.js"),"utf8"))};
 MOTEUR.forEach(n => { PHOTO.empreinte_moteur_value["worker.js:" + n] = morceaux[n] ? hash(morceaux[n]) : "ABSENT"; });
 verif("Empreinte du moteur Value : toutes les fonctions retrouvées dans worker.js",MOTEUR.every(n => morceaux[n]),MOTEUR.filter(n => !morceaux[n]).join(", "));
+PHOTO.empreinte_statistiques = {"stats.js":hash(readFileSync(join(RACINE,"stats.js"),"utf8"))};      // code des calculs statistiques du protocole : figé pendant l'observation
 PHOTO.protocole_et_seuils = {FIAB:PR.FIAB,FRAICH:PR.FRAICH,PRONOS_VERSION:PR.PRONOS_VERSION,STATUT:PR.STATUT_FIABILITE,MARCHES:Object.fromEntries(Object.entries(PR.MARCHES).map(([k,v]) => [k,{actif:v.actif,issues:v.issues}])),PROTOCOLE:ST.PROTOCOLE,DEFAULT_CFG:lib.DEFAULT_CFG};
 
 /* ---------- indépendance des modules (lecture du code) ---------- */
@@ -102,6 +114,31 @@ verif("Une correction faite après le coup d'envoi n'est jamais retenue",PHOTO.v
     difference:ST.diffGrappes(obs.slice(0,120),obs.slice(120),P2),wilson:[ST.wilson(0,10),ST.wilson(7,10),ST.wilson(33,100)],holm:ST.holm([0.01,0.04,0.03,0.2,0.005]),bh:ST.benjaminiHochberg([0.01,0.04,0.03,0.2,0.005]),
     calibration:c,verdict:ST.verdictCalibration(c),fiabilite:ST.fiabilite(cal),blocs:ST.blocs(obs).map(b => [b.du,b.au,b.obs.length]),statut:ST.statutPrincipal(obs.slice(0,100),0.5),
     bilan:PR.bilan(cal.slice(0,90).map((o,i) => ({niveau:PR.NIVEAUX[i % 3],pick:"H",p:[o.p,(1 - o.p)/2,(1 - o.p)/2],res:i % 9 === 0 ? null : (o.y ? "H" : (i % 2 ? "D" : "A"))})))}; }
+
+/* ---------- cotes affichées : toutes les combinaisons Betclic / Winamax (absent, incomplet, complet) ----------
+   Passe par la vraie fonction analyse() de worker.js (lue telle quelle) puis par pronostiquer() : même chemin qu'en production. */
+{ const analyseRelais = vm.runInNewContext(morceaux.FR + "\n" + morceaux.analyse + "\nanalyse;",{});
+  const lu = "2026-12-15T08:50:00Z", bk = (key,title,o,sansNul) => ({key,title,last_update:lu,markets:[{key:"h2h",last_update:lu,outcomes:[{name:"Rennes",price:o[0]},{name:"Draw",price:o[1]},{name:"Nice",price:o[2]}].filter(x => !(sansNul && x.name === "Draw"))}]});
+  const autres = [bk("pinnacle","Pinnacle",[1.75,3.80,4.80]),bk("unibet_fr","Unibet",[1.70,3.60,4.50]),bk("netbet_fr","NetBet",[1.69,3.62,4.55]),bk("pmu_fr","PMU",[1.70,3.58,4.50])];
+  const ETATS = ["absent","incomplet","complet"], res = [], ref = {};
+  for (const eb of ETATS) for (const ew of ETATS) {
+    const books = autres.slice();
+    if (eb !== "absent") books.push(bk("betclic_fr","Betclic",[1.71,3.65,4.60],eb === "incomplet"));
+    if (ew !== "absent") books.push(bk("winamax_fr","Winamax",[1.72,3.55,4.65],ew === "incomplet"));
+    const e = {id:"combi",home_team:"Rennes",away_team:"Nice",commence_time:"2026-12-16T20:00:00Z",bookmakers:books};
+    const a = analyseRelais(e), p = PR.pronostiquer({e,a,pr:null},"1x2");
+    const att = {H:null,D:null,A:null};      // attendu : meilleure cote parmi les bookmakers principaux COMPLETS, sinon « non coté »
+    [["H",0],["D",1],["A",2]].forEach(([k,i]) => { const c = []; if (eb === "complet") c.push(["Betclic",[1.71,3.65,4.60][i]]); if (ew === "complet") c.push(["Winamax",[1.72,3.55,4.65][i]]); c.sort((x,y) => y[1] - x[1]); att[k] = c[0] ? c[0][0] + " " + c[0][1] : null; });
+    const vu = {H:null,D:null,A:null}; ["H","D","A"].forEach(k => { vu[k] = p.jouable[k] ? p.jouable[k].bk + " " + p.jouable[k].o : null; });
+    const cas = "Betclic " + eb + " / Winamax " + ew;
+    verif("Cotes affichées, " + cas + " : bookmaker et cote attendus",JSON.stringify(vu) === JSON.stringify(att),JSON.stringify(vu) + " au lieu de " + JSON.stringify(att));
+    const noyau = {pick:p.pick,p:p.p,niveau:p.niveau,ref:p.ref,ecart:p.ecart};
+    if (!ref.noyau) ref.noyau = noyau;
+    verif("Cotes affichées, " + cas + " : pronostic, probabilités et fiabilité identiques aux autres combinaisons",JSON.stringify(noyau) === JSON.stringify(ref.noyau),JSON.stringify(noyau));
+    verif("Cotes affichées, " + cas + " : un bookmaker incomplet est écarté de tous les calculs",!p.sources.bookmakers.some(b => (b.key === "betclic_fr" && eb !== "complet") || (b.key === "winamax_fr" && ew !== "complet")));
+    res.push({cas,affiche:vu,nFR:p.nFR,niveau:p.niveau,cout:p.cout});
+  }
+  PHOTO.combinaisons_betclic_winamax = res; }
 
 /* =========================================================================
    3. SCÉNARIO COMPLET : 3 heures de fonctionnement du relais (cron toutes les 15 min)
@@ -158,7 +195,7 @@ verif("Contexte coupe : forme reprise du championnat pour le PSG, rien pour Le M
 const hist1 = await lirePronos("/api/pronos/history");
 const enreg = hist1.j.records.map(r => r.id).sort();
 PHOTO.enregistres_jour1 = enreg;
-verif("Historique : les 8 matchs de L1 valides et les 2 coupes avec cotes sont enregistrés",JSON.stringify(enreg) === JSON.stringify(["cdf-psg-lemans","cdr-rm-tal","fl1-asm-losc","fl1-bre-asm","fl1-lens-bre","fl1-nic-lens","fl1-losc-ren","fl1-om-ol","fl1-psg-nan","fl1-ren-nic"].sort()),enreg.join(", "));
+verif("Historique : les 8 matchs de L1 valides et les 2 coupes avec cotes sont enregistrés (plus l'ancien pronostic)",JSON.stringify(enreg) === JSON.stringify(["ancien-ol-asm","cdf-psg-lemans","cdr-rm-tal","fl1-asm-losc","fl1-bre-asm","fl1-lens-bre","fl1-nic-lens","fl1-losc-ren","fl1-om-ol","fl1-psg-nan","fl1-ren-nic"].sort()),enreg.join(", "));
 verif("Historique : match à moins de 30 min du coup d'envoi jamais enregistré",!enreg.includes("fl1-nic-losc"));
 verif("Historique : statut « provisoire » écrit dans chaque pronostic",Object.keys(KV.copie("pr:")).every(k => JSON.parse(KV.M.get(k).v).statutFiabilite === "provisoire"));
 const v1Avant = KV.copie("pr:");
@@ -224,12 +261,16 @@ verif("Immuabilité : toutes les versions 1 sont restées identiques à l'octet 
 const hist = await lirePronos("/api/pronos/history");
 PHOTO.historique = {records:hist.j.records,res:hist.j.res};
 const resIds = Object.keys(hist.j.res).sort();
-verif("Résultats : tous les matchs de L1 et la coupe cohérente sont résolus",JSON.stringify(resIds) === JSON.stringify(["cdf-psg-lemans","fl1-asm-losc","fl1-bre-asm","fl1-lens-bre","fl1-nic-lens","fl1-losc-ren","fl1-om-ol","fl1-psg-nan","fl1-ren-nic"].sort()),resIds.join(", "));
+verif("Résultats : tous les matchs de L1 et la coupe cohérente sont résolus",JSON.stringify(resIds) === JSON.stringify(["ancien-ol-asm","cdf-psg-lemans","fl1-asm-losc","fl1-bre-asm","fl1-lens-bre","fl1-nic-lens","fl1-losc-ren","fl1-om-ol","fl1-psg-nan","fl1-ren-nic"].sort()),resIds.join(", "));
 verif("Résultats : coupe aux tirs au but → nul à 90 min",hist.j.res["cdf-psg-lemans"] && hist.j.res["cdf-psg-lemans"].k === "D");
 verif("Résultats : coupe à score incohérent → reste en attente",!hist.j.res["cdr-rm-tal"]);
 { const psg = hist.j.records.find(r => r.id === "fl1-psg-nan"), bre = hist.j.records.find(r => r.id === "fl1-bre-asm");
   verif("Historique : la correction faite après le match n'est pas retenue (avis initial conservé)",psg.ver === 1 && psg.pick === "H" && psg.nver === 2,JSON.stringify([psg.ver,psg.pick,psg.nver]));
   verif("Historique : la correction faite avant le match est retenue",bre.ver === 2); }
+{ const A = hist.j.records.find(r => r.id === "ancien-ol-asm");
+  verif("Ancien pronostic : jamais réécrit (contenu, métadonnées et résultat identiques à l'octet près)",KV.M.get("pr:1x2:ancien-ol-asm:v1").v === ANCIEN_OCTETS && JSON.stringify(KV.M.get("pr:1x2:ancien-ol-asm:v1").meta) === ANCIEN_META_OCTETS && KV.M.get("pres:ancien-ol-asm").v === ANCIEN_RES);
+  verif("Ancien pronostic : servi tel quel par l'historique, sans cote Betclic / Winamax ajoutée après coup",A && A.o === 1.95 && A.bk === "Unibet" && A.oj === undefined && A.bj === undefined && A.fc === undefined,JSON.stringify(A));
+  verif("Ancien pronostic : compté dans le taux de réussite avec son résultat",hist.j.res["ancien-ol-asm"] && hist.j.res["ancien-ol-asm"].k === "H"); }
 const audit = await lirePronos("/api/pronos/audit");
 PHOTO.audit = {ok:audit.j.ok,anomalies:audit.j.anomalies,informations:audit.j.informations,pronostics:audit.j.pronostics,resultats:audit.j.resultats};
 verif("Audit : aucune anomalie (doublon, version manquante, chevauchement)",audit.j.ok === true,JSON.stringify(audit.j.anomalies));
@@ -252,6 +293,25 @@ if (existsSync(SITE)) {
   const fs = [0,12*3600e3,12*3600e3 + 1,30*3600e3,30*3600e3 + 1].map(x => sb.fraich({st:H.t - x}).n), fb = [0,12*3600e3,12*3600e3 + 1,30*3600e3,30*3600e3 + 1].map(x => PR.fraicheur(H.t - x,H.t).niveau);
   verif("Site : l'état des cotes (actuelle / ancienne / périmée) = celui du relais",JSON.stringify(fs) === JSON.stringify(fb),fs + " ≠ " + fb);
   verif("Site : un seul taux de réussite, championnats et coupes mélangés",R.some(r => /^X/.test(r.lc)) && bSite.global.n === items.filter(i => i.res).length);
+  // rendu RÉEL de l'onglet Historique (navigateur sans écran) : ancien pronostic affiché avec sa cote d'origine, nouveaux avec la cote Betclic / Winamax
+  const CHROME = [process.env.CHROME,"/usr/bin/google-chrome","/usr/bin/chromium","/usr/bin/chromium-browser"].filter(Boolean).find(x => existsSync(x));
+  if (!CHROME) NONFAIT.push("Affichage réel de l'Historique : aucun navigateur Chrome/Chromium trouvé (variable CHROME pour en indiquer un)");
+  else {
+    const D = mkdtempSync(join(tmpdir(),"pronos-site-")), donnees = {pronos:up.j,history:hist.j,contexte:ctx.j};
+    const inj = "<script>(function(){var T=" + H.t + ",D=" + JSON.stringify(donnees).replace(/</g,"\\u003c") + ";Date.now=function(){return T};try{localStorage.setItem('pl_tok','test')}catch(e){}" +
+      "window.fetch=function(u){u=String(u);var k=u.indexOf('/api/pronos/history')>-1?'history':(u.indexOf('/api/pronos/contexte')>-1?'contexte':'pronos');return Promise.resolve(new Response(JSON.stringify(D[k]),{status:200,headers:{'Content-Type':'application/json'}}))};" +
+      "addEventListener('load',function(){setTimeout(function(){TAB='histo';render()},300)})})();</script>";
+    writeFileSync(join(D,"index.html"),html.replace("<script>",inj + "<script>"));
+    let dom = "";
+    try { dom = execFileSync(CHROME,["--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--disable-component-update","--disable-features=Translate,OptimizationHints,MediaRouter","--blink-settings=imagesEnabled=false","--virtual-time-budget=4000","--dump-dom","file://" + join(D,"index.html")],{encoding:"utf8",timeout:60000,stdio:["ignore","pipe","ignore"]}); } catch(e) { dom = ""; }
+    if (!dom) NONFAIT.push("Affichage réel de l'Historique : le navigateur n'a rien renvoyé");
+    else {
+      const texte = dom.replace(/<[^>]+>/g," ").replace(/&nbsp;|\u202f|\u00a0/g," ").replace(/\s+/g," ");
+      verif("Site, Historique affiché : l'ancien pronostic montre sa cote d'origine (1,95), sans bookmaker ajouté",/Victoire Lyon · modérée · 49 % · cote 1,95 ✓ 2-1/.test(texte),(texte.match(/Victoire Lyon[^✓✗]{0,60}/) || ["(introuvable)"])[0]);
+      verif("Site, Historique affiché : les nouveaux pronostics montrent la cote Betclic / Winamax enregistrée",/Victoire AS Monaco · faible · 49 % · cote 1,88 Winamax/.test(texte),(texte.match(/Victoire AS Monaco · faible[^✓✗]{0,40}/) || ["(introuvable)"])[0]);      // Monaco – Lille : meilleure cote française = Unibet 2,30, mais on doit voir Winamax 1,88
+      verif("Site, Historique affiché : aucune erreur d'affichage (pas de « undefined » ni « NaN »)",!/undefined|NaN/.test(texte));
+    }
+  }
 } else KO.push("Site introuvable (" + SITE + ") : vérifications du site non faites");
 
 // option : node tests/lancer.mjs --export DOSSIER → réponses du relais simulé (pour afficher le site sur les matchs témoins)
@@ -286,6 +346,7 @@ if (MAJ || !existsSync(REF)) {
 console.log("\n=== Tests de régression Pronos IA / relais ===");
 console.log(OK.length + " vérifications réussies, " + KO.length + " échec(s).");
 if (KO.length) { console.log("\nÉCHECS :"); KO.forEach(x => console.log("  ✗ " + x)); }
+if (NONFAIT.length) { console.log("\nNON VÉRIFIÉ (ni réussi, ni échoué) :"); NONFAIT.forEach(x => console.log("  ? " + x)); }
 if (diffs.length) {
   console.log("\nCe qui a changé par rapport à la référence :");
   diffs.forEach(([s,d]) => { console.log("  • " + s + (s === "empreinte_moteur_value" ? "   ← LE MOTEUR VALUE A ÉTÉ MODIFIÉ" : "")); d.slice(0,8).forEach(x => console.log("      " + x.chemin + " : " + JSON.stringify(x.avant) + " → " + JSON.stringify(x.maintenant))); if (d.length > 8) console.log("      … (" + (d.length - 8) + " autres)"); });
