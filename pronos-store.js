@@ -53,7 +53,7 @@ export async function chargerGroupes(env){
 export async function enregistrer(env,D,now){
   const connus = await chargerGroupes(env), run = nouveauRun(now); let n = 0;
   for (const m of Object.keys(MARCHES).filter(x => MARCHES[x].actif)) {
-    for (const l of D.LG) {
+    for (const l of D.LG.concat(env.NINJAS_KEY ? COUPES.map(c => [c[0],c[1]]) : [])) {      // les coupes ne sont enregistrées que si leur source de résultat (NINJAS_KEY) existe : sinon elles resteraient « en attente » indéfiniment
       if (n >= MAX_PAR_PASSE) break;
       const s = await kget(env,"snap:"+l[0],null);
       if (!s || !Array.isArray(s.events)) continue;      // aucune génération n'est écartée : une collecte ancienne ou d'âge inconnu est enregistrée avec son statut (fraicheurCreation)
@@ -91,6 +91,49 @@ export async function cycle(env,D,now){
   return out;
 }
 
+/* ---------- résultats des coupes : score à 90 minutes via API Ninjas ----------
+   Règle : mi-temps 1 + mi-temps 2 (period_scores). Contrôles avant toute écriture : temps réglementaire → doit égaler le score final ;
+   prolongations / tirs au but → la somme de toutes les périodes doit égaler le score final ; sinon RIEN n'est écrit (le match reste « en attente »).
+   Le résultat est écrit une seule fois (putSiAbsent), comme pour les championnats. */
+export function score90Ninjas(x){
+  if (!x || x.status !== "final" || !x.period_scores || !Array.isArray(x.period_scores.home) || !Array.isArray(x.period_scores.away)) return null;
+  const H = x.period_scores.home.map(Number), A = x.period_scores.away.map(Number);
+  if (H.length < 2 || A.length < 2 || H.concat(A).some(v => !Number.isFinite(v)) || !Number.isFinite(x.home_score) || !Number.isFinite(x.away_score)) return null;
+  const gh = H[0] + H[1], ga = A[0] + A[1], tot = a => a.reduce((p,q) => p + q,0);
+  if (x.decided_in === "regulation") { if (gh !== x.home_score || ga !== x.away_score) return null; }
+  else if (x.decided_in === "extra_time" || x.decided_in === "penalties") { if (tot(H) !== x.home_score || tot(A) !== x.away_score) return null; }
+  else return null;
+  return {gh,ga,mode:x.decided_in,final:x.home_score + "-" + x.away_score};
+}
+async function resoudreCoupes(env,D,pend,now,run){
+  if (!pend.length || !env.NINJAS_KEY) return 0;
+  const jour = t => new Date(t).toISOString().slice(0,10); let n = 0;
+  for (const code of [...new Set(pend.map(m => m.lc))].slice(0,2)) {
+    const cp = COUPES.filter(c => c[0] === code)[0]; if (!cp) continue;
+    const mine = pend.filter(m => m.lc === code), jours = new Set();
+    mine.forEach(m => { const t = Date.parse(m.ko); jours.add(jour(t)); jours.add(jour(t + 864e5)); });
+    const vus = new Map();
+    for (const d of [...jours].slice(0,4)) {
+      try { const r = await fetch(NJ_URL + "?league=" + cp[3] + "&date=" + d + "&status=final",{headers:{"X-Api-Key":env.NINJAS_KEY}});
+        const j = r.ok ? await r.json() : null; if (Array.isArray(j)) j.forEach(x => { if (x && x.game_id) vus.set(x.game_id,x); }); } catch(e) {}
+    }
+    const pris = new Set();
+    for (const m of mine) {
+      let best = null, bs = 0.4;
+      vus.forEach(x => {
+        if (pris.has(x.game_id) || !x.home_team || !x.away_team) return;
+        if (Math.abs(Date.parse(x.start_time) - Date.parse(m.ko)) > 36*3600e3) return;
+        const sc = Math.min(D.nsim(m.h,{name:x.home_team.name}),D.nsim(m.a,{name:x.away_team.name})); if (sc > bs) { bs = sc; best = x; }
+      });
+      const r90 = best && score90Ninjas(best); if (!r90) continue;
+      pris.add(best.game_id);
+      const v = {gh:r90.gh,ga:r90.ga,k:issue(r90.gh,r90.ga),score:r90.gh + "-" + r90.ga,t:now,src:"api-ninjas",mode:r90.mode,final:r90.final};
+      if (await putSiAbsent(env,"pres:" + m.id,v,v,run)) n++;
+    }
+  }
+  return n;
+}
+
 /* ---------- correction : crée une NOUVELLE version horodatée, l'ancienne reste intacte ---------- */
 const MODIFIABLES = ["pick","p","niveau","raisons","best","cout","moinsCher","pm","sources"];
 export async function ajouterVersion(env,{m,id,changes,raison},now){
@@ -115,7 +158,7 @@ export async function resoudre(env,D,now){
   G.forEach(g => { const r = versionRetenue(g.versions,g.versions[0].ko); if (r && !done.has(g.id) && !vus.has(g.id) && Date.parse(r.ko) + DELAI_RES < now && Date.parse(r.ko) + DELAI_MAX > now) { vus.add(g.id); pend.push(r); } });
   if (!pend.length) return 0;
   const day = t => new Date(t).toISOString().slice(0,10), run = nouveauRun(now); let n = 0;
-  for (const code of [...new Set(pend.map(m => m.lc))].slice(0,3)) {
+  for (const code of [...new Set(pend.filter(m => !/^X/.test(m.lc)).map(m => m.lc))].slice(0,3)) {
     const mine = pend.filter(m => m.lc === code), ts = mine.map(m => Date.parse(m.ko));
     const r = await D.fd(env,"/competitions/"+code+"/matches?status=FINISHED&dateFrom="+day(Math.min(...ts)-864e5)+"&dateTo="+day(Math.max(...ts)+864e5));
     if (!r.ok || !r.json || !r.json.matches) continue;
@@ -133,15 +176,16 @@ export async function resoudre(env,D,now){
       if (await putSiAbsent(env,"pres:"+m.id,v,v,run)) n++;
     }
   }
+  if (new Date(now).getUTCMinutes() < 15) n += await resoudreCoupes(env,D,pend.filter(m => /^X/.test(m.lc)),now,run);      // coupes : une fois par heure au plus (quota de la source)
   return n;
 }
 
 /* ---------- coupes nationales : affichage d'information seulement ----------
-   Collectées comme les championnats (mêmes bookmakers, mêmes deux passages par jour) mais JAMAIS enregistrées dans l'historique ni dans
-   les statistiques : un 1X2 se joue sur 90 minutes, or aucune source gratuite ne donne le score à 90 minutes (prolongations, tirs au but).
+   Collectées comme les championnats (mêmes bookmakers, mêmes deux passages par jour). Enregistrées dans l'historique SEULEMENT si la clé NINJAS_KEY existe
+   (sinon affichage d'information), dans une catégorie séparée (lc commençant par X) ; résultat = score à 90 minutes (périodes 1 + 2) fourni par API Ninjas.
    Écriture propre : snap:<code> (le moteur Value ne lit que ses six championnats) et la file pcq. Coût : /sports et /events gratuits ;
    1 crédit par coupe qui a des matchs dans les 72 h ; ignorée si moins de 100 crédits (50 en manuel). */
-export const COUPES = [["XCDR","Copa del Rey","Copa del Rey"],["XEFL","EFL Cup","EFL Cup"],["XCIT","Coppa Italia","Coppa Italia"],["XCDF","Coupe de France","Coupe de France"],["XDFB","DFB-Pokal","DFB-Pokal"]];
+export const COUPES = [["XCDR","Copa del Rey","Copa del Rey","copadelrey"],["XEFL","EFL Cup","EFL Cup","eflcup"],["XCIT","Coppa Italia","Coppa Italia","coppaitalia"],["XCDF","Coupe de France","Coupe de France","coupedefrance"],["XDFB","DFB-Pokal","DFB-Pokal","dfbpokal"]];
 const LGP = D => D.LG.concat(COUPES.map(c => [c[0],c[1],null,true]));      // championnats + coupes (lecture / affichage)
 const OD_URL = "https://api.the-odds-api.com/v4";
 async function getJ(u){ try { const r = await fetch(u); let j = null; try { j = await r.json(); } catch(e) {} return {ok:r.ok,status:r.status,json:j}; } catch(e) { return {ok:false,status:0,json:null}; } }
