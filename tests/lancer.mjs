@@ -327,15 +327,21 @@ if (existsSync(SITE)) {
   verif("Site : un seul taux de réussite, championnats et coupes mélangés",R.some(r => /^X/.test(r.lc)) && bSite.global.n === items.filter(i => i.res).length);
   // rendu RÉEL du site (navigateur sans écran), réseau simulé : regles = code JS qui peut répondre à une adresse avant les réponses par défaut
   const CHROME = [process.env.CHROME,"/usr/bin/google-chrome","/usr/bin/chromium","/usr/bin/chromium-browser"].filter(Boolean).find(x => existsSync(x));
-  const afficher = (donnees,regles,fin,tPage) => {
+  let DOM = "";
+  const afficher = (donnees,regles,fin,tPage,largeur) => {
     const D = mkdtempSync(join(tmpdir(),"pronos-site-"));
     const inj = "<script>(function(){var T=" + (tPage || H.t) + ",D=" + JSON.stringify(donnees).replace(/</g,"\\u003c") + ";Date.now=function(){return T};try{localStorage.setItem('pl_tok','test')}catch(e){}" +
       "var rep=function(o){return Promise.resolve(new Response(typeof o==='string'?o:JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}}))};" +
       "window.fetch=function(u){u=String(u&&u.url||u);" + (regles || "") + "var k=u.indexOf('/api/pronos/history')>-1?'history':(u.indexOf('/api/pronos/contexte')>-1?'contexte':'pronos');return rep(D[k])};" +
       "addEventListener('load',function(){setTimeout(function(){" + fin + "},300)})})();</script>";
     writeFileSync(join(D,"index.html"),html.replace("<script>",inj + "<script>"));
+    // Chrome sans écran refuse une fenêtre de moins d'environ 500 px : la page est alors chargée dans un cadre (iframe) de la largeur exacte,
+    // qui est le véritable écran de la page (les règles « petits écrans » s'y appliquent) ; le résultat de la sonde remonte dans la page parente.
+    let cible = join(D,"index.html");
+    if (largeur) { writeFileSync(join(D,"cadre.html"),"<!doctype html><html><body style='margin:0'><iframe src='index.html' style='width:" + largeur + "px;height:900px;border:0'></iframe></body></html>"); cible = join(D,"cadre.html"); }
     let dom = "";
-    try { dom = execFileSync(CHROME,["--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--disable-component-update","--disable-features=Translate,OptimizationHints,MediaRouter","--blink-settings=imagesEnabled=false","--virtual-time-budget=5000","--dump-dom","file://" + join(D,"index.html")],{encoding:"utf8",timeout:60000,stdio:["ignore","pipe","ignore"]}); } catch(e) { dom = ""; }
+    try { dom = execFileSync(CHROME,["--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--disable-component-update","--disable-features=Translate,OptimizationHints,MediaRouter","--blink-settings=imagesEnabled=false","--allow-file-access-from-files","--virtual-time-budget=6000","--window-size=800,1000","--dump-dom","file://" + cible],{encoding:"utf8",timeout:60000,stdio:["ignore","pipe","ignore"]}); } catch(e) { dom = ""; }
+    DOM = dom || "";
     return dom ? dom.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|\u202f|\u00a0/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ") : null;
   };
   if (!CHROME) NONFAIT.push("Affichage réel du site (Historique, État de production) : aucun navigateur Chrome/Chromium trouvé (variable CHROME pour en indiquer un)");
@@ -371,10 +377,29 @@ if (existsSync(SITE)) {
         verif("Site, carte principale : pronostic, fiabilité et probabilité identiques au relais",new RegExp("Pronostic " + code(top.pick) + " " + esc(lab(top)) + " Fiabilité " + Nv(top.niveau) + " Probabilité " + esc(fr0(top.p[top.pick]))).test(t2),top.id);
         verif("Site, carte principale : barre 1/N/2 avec les pourcentages exacts du relais",t2.includes("1 · " + fr0(top.p.H) + " N · " + fr0(top.p.D) + " 2 · " + fr0(top.p.A)));
         verif("Site, carte principale : probabilités présentées comme celles du marché (pas d'un « modèle »)",/Probabilités du marché (Pinnacle|moyenne des bookmakers français), marge retirée/.test(t2) && !/Probabilités du modèle/.test(t2));
-        const lignes = L.filter(p => p !== top), ok = lignes.filter(p => { const j = p.jouable && p.jouable[p.pick]; return t2.includes(p.home + " – " + p.away + " " + lab(p) + " " + code(p.pick) + " " + fr0(p.p[p.pick]) + " " + Nv(p.niveau) + " " + (j ? fr2(j.o) + " " + j.bk : "non coté")); });
-        verif("Site, cartes compactes : issue, probabilité, fiabilité et cote Betclic / Winamax identiques au relais (" + lignes.length + " lignes)",lignes.length > 0 && ok.length === lignes.length,lignes.filter(p => !ok.includes(p)).map(p => p.id).join(", "));
+        const DOM2 = DOM, segs = DOM2.split('class="lr v3"').slice(1).map(x => x.split('class="lr v3"')[0]);
+        const lignes = L.filter(p => p !== top), ok = lignes.filter(p => { const j = p.jouable && p.jouable[p.pick];
+          if (!t2.includes(Nv(p.niveau) + " " + p.home + " " + p.away + " " + code(p.pick) + " " + fr0(p.p[p.pick]) + " " + (j ? fr2(j.o) + " " + j.bk : "non coté"))) return false;
+          const sg = segs.find(x => x.includes(">" + p.home + "<") && x.includes(">" + p.away + "<")); if (!sg) return false;
+          const pk = [...sg.matchAll(/class="eq pk">.*?<span>([^<]*)<\/span>/g)].map(m => m[1]);
+          const attendu = p.pick === "H" ? [p.home] : (p.pick === "A" ? [p.away] : []);
+          return JSON.stringify(pk) === JSON.stringify(attendu) && sg.includes("pronostic " + lab(p).replace(/&/g,"&amp;")); });
+        verif("Site, cartes compactes : issue, probabilité, fiabilité, cote et bookmaker identiques au relais ; seule l'équipe pronostiquée en gras / liseré or ; pronostic lisible par VoiceOver (" + lignes.length + " lignes)",lignes.length > 0 && ok.length === lignes.length,lignes.filter(p => !ok.includes(p)).map(p => p.id).join(", "));
         verif("Site : aucune rubrique « Mes paris », aucune « valeur » ni mise affichée",!/Mes paris|Valeur estimée|\bmises?\b(?! à jour)/i.test(t + " " + t2));
-        verif("Site : sélecteur de jours et résumé du jour cohérents avec les pronostics du relais",new RegExp("Demain " + L.length + " matchs? .*" + L.length + " pronostics? " + L.filter(p => p.niveau === "élevée").length + " fiabilité élevée " + L.filter(p => p.niveau === "modérée").length + " modérée " + L.filter(p => p.niveau === "faible").length + " faible").test(t2));
+        verif("Site : sélecteur de jours et résumé du jour cohérents avec les pronostics du relais",new RegExp("Demain " + L.length + " matchs? .*" + L.length + " pronostics? " + L.filter(p => p.niveau === "élevée").length + " élevée " + L.filter(p => p.niveau === "modérée").length + " modérée " + L.filter(p => p.niveau === "faible").length + " faible").test(t2));
+      } }
+    // débordements : petites largeurs, noms longs, coupes, nul
+    { const upl = JSON.parse(JSON.stringify(up.j)), REN = {"fl1-asm-losc":["Atlético Madrid","Getafe","Copa del Rey"],"fl1-ren-nic":["Deportivo Alavés","Rayo Vallecano","Copa del Rey"],"fl1-lens-bre":["Borussia Mönchengladbach","1. FC Heidenheim 1846","DFB-Pokal"],"fl1-nic-lens":["Wolverhampton Wanderers","Nottingham Forest","EFL Cup"]};
+      upl.upcoming.forEach(p => { const r = REN[p.id]; if (r) { p.home = r[0]; p.away = r[1]; p.lg = r[2]; p.coupe = true; } });
+      const sonde = "setTimeout(function(){var v=document.documentElement.clientWidth,pb=[];document.querySelectorAll('#out *, .top *, .nav *').forEach(function(e){var r=e.getBoundingClientRect();if(r.width&&(r.right>v+0.5||r.left<-0.5))pb.push((e.className||e.tagName)+':'+Math.round(r.right)+':'+String(e.textContent).slice(0,25))});" +
+        "if(document.documentElement.scrollWidth>v)pb.push('page:'+document.documentElement.scrollWidth);" +
+        "document.querySelectorAll('.lr.v3').forEach(function(l){var m=l.querySelector('.meta');if(m&&m.getBoundingClientRect().height>30)pb.push('meta sur plusieurs lignes');var c=l.querySelectorAll('.eq .cr, .eq .ini');if(c.length===2){var a=c[0].getBoundingClientRect(),b=c[1].getBoundingClientRect();if(a.bottom>b.top+0.5)pb.push('pastilles superposées')}});" +
+        "var cible=window.parent!==window?window.parent.document.body:document.body;cible.setAttribute('data-debord',pb.slice(0,8).join(' | ')||'aucun');cible.setAttribute('data-largeur',String(v))},400)";
+      for (const larg of [320,375,390]) for (const [onglet,fin] of [["Pronostics","TAB='pronos';render();JOUR='Demain';render();"],["Historique","TAB='histo';render();"],["Aide","TAB='aide';render();"]]) {
+        const tx = afficher({pronos:upl,history:hist.j,contexte:ctx.j},"",fin + sonde,tApres,larg), m = /data-debord="([^"]*)"/.exec(DOM);
+        if (!m) { NONFAIT.push("Débordement " + onglet + " à " + larg + " px : le navigateur n'a rien renvoyé"); continue; }
+        const lv = /data-largeur="(\d+)"/.exec(DOM);
+        verif("Site, " + onglet + " à " + larg + " px : rien ne déborde de l'écran" + (onglet === "Pronostics" ? ", compétition sur une ligne, pastilles non superposées" : ""),m[1] === "aucun" && lv && Math.abs(+lv[1] - larg) <= 16,m[1] + " (largeur mesurée " + (lv ? lv[1] : "?") + " px)");
       } }
     // écran État de production, 3 situations : tout indisponible / tout identique / tout différent
     const GH = "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f";      // empreinte git du contenu « abc » (git hash-object)
