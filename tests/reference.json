@@ -1,0 +1,3525 @@
+{
+ "acces": [
+  [
+   "code Pronos IA → journal du moteur Value",
+   403
+  ],
+  [
+   "code admin → lecture des pronostics (code distinct exigé)",
+   403
+  ],
+  [
+   "mauvais code",
+   401
+  ],
+  [
+   "autre site (origine)",
+   403
+  ],
+  [
+   "code Pronos IA → suppression",
+   405
+  ],
+  [
+   "code Pronos IA → lancement de tâche",
+   403
+  ]
+ ],
+ "audit": {
+  "anomalies": [],
+  "informations": [],
+  "ok": true,
+  "pronostics": 10,
+  "resultats": 9
+ },
+ "bilan_affiche": {
+  "global": {
+   "brier": 0.667098924444,
+   "ic": {
+    "hi": 0.733348708199,
+    "lo": 0.188778519771,
+    "p": 0.444444444444
+   },
+   "n": 9,
+   "ok": 4,
+   "probMoy": 0.538711111111,
+   "taux": 0.444444444444
+  },
+  "ordreOk": null,
+  "parNiveau": {
+   "faible": {
+    "brier": 0.61845984,
+    "ic": {
+     "hi": 0.769275720591,
+     "lo": 0.117620773141,
+     "p": 0.4
+    },
+    "n": 5,
+    "ok": 2,
+    "probMoy": 0.49324,
+    "taux": 0.4
+   },
+   "modérée": {
+    "brier": 0.697712185,
+    "ic": {
+     "hi": 0.905468795361,
+     "lo": 0.0945312046392,
+     "p": 0.5
+    },
+    "n": 2,
+    "ok": 1,
+    "probMoy": 0.4116,
+    "taux": 0.5
+   },
+   "tous": {
+    "brier": 0.667098924444,
+    "ic": {
+     "hi": 0.733348708199,
+     "lo": 0.188778519771,
+     "p": 0.444444444444
+    },
+    "n": 9,
+    "ok": 4,
+    "probMoy": 0.538711111111,
+    "taux": 0.444444444444
+   },
+   "élevée": {
+    "brier": 0.758083375,
+    "ic": {
+     "hi": 0.905468795361,
+     "lo": 0.0945312046392,
+     "p": 0.5
+    },
+    "n": 2,
+    "ok": 1,
+    "probMoy": 0.7795,
+    "taux": 0.5
+   }
+  },
+  "provisoire": true,
+  "resolus": 9,
+  "total": 10
+ },
+ "collecte_manuelle": {
+  "credits_depenses": 1,
+  "etapes": [
+   [
+    "début",
+    200,
+    "ok"
+   ],
+   [
+    "FL1",
+    200,
+    "{\"events\":8,\"added\":0,\"cands\":0,\"refusFraicheur\":1,\"merr\":null}"
+   ],
+   [
+    "PL",
+    200,
+    "{\"events\":0}"
+   ],
+   [
+    "PD",
+    200,
+    "{\"events\":0}"
+   ],
+   [
+    "SA",
+    200,
+    "{\"events\":0}"
+   ],
+   [
+    "BL1",
+    200,
+    "{\"events\":0}"
+   ],
+   [
+    "CL",
+    200,
+    "{\"events\":0}"
+   ],
+   [
+    "XCDR",
+    200,
+    "{\"saute\":\"loin\",\"premier\":1797433200000}"
+   ],
+   [
+    "XEFL",
+    200,
+    "{\"inactive\":true}"
+   ],
+   [
+    "XCIT",
+    200,
+    "{\"events\":0}"
+   ],
+   [
+    "XCDF",
+    200,
+    "{\"saute\":\"loin\",\"premier\":1797505200000}"
+   ],
+   [
+    "XDFB",
+    200,
+    "{\"inactive\":true}"
+   ],
+   [
+    "fin",
+    200,
+    0
+   ],
+   [
+    "relance immédiate",
+    200,
+    "attente"
+   ],
+   [
+    "2e collecte (+31 min)",
+    200,
+    "ok"
+   ],
+   [
+    "3e collecte (+31 min)",
+    200,
+    "ok"
+   ],
+   [
+    "4e collecte du jour",
+    200,
+    "quota"
+   ],
+   [
+    "fin hors délai",
+    403,
+    "session"
+   ],
+   [
+    "crédits bas (40)",
+    200,
+    "credits"
+   ]
+  ]
+ },
+ "contexte": {
+  "info": "contexte d'affichage : non utilisé dans le pronostic, la fiabilité ni les statistiques",
+  "matchs": {
+   "cdf-psg-lemans": {
+    "a": null,
+    "h": {
+     "bc": null,
+     "bp": null,
+     "d": 0,
+     "f": [
+      "N",
+      "V",
+      "V",
+      "V",
+      "V"
+     ],
+     "j": null,
+     "n": 1,
+     "rang": null,
+     "sur": null,
+     "v": 4
+    }
+   },
+   "fl1-asm-losc": {
+    "a": {
+     "bc": 23,
+     "bp": 28,
+     "d": 2,
+     "f": [
+      "N",
+      "V",
+      "N",
+      "D",
+      "D"
+     ],
+     "j": 18,
+     "n": 2,
+     "rang": 5,
+     "sur": 10,
+     "v": 1
+    },
+    "h": {
+     "bc": 16,
+     "bp": 35,
+     "d": 0,
+     "f": [
+      "V",
+      "V",
+      "V",
+      "V",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 1,
+     "sur": 10,
+     "v": 5
+    }
+   },
+   "fl1-bre-asm": {
+    "a": {
+     "bc": 16,
+     "bp": 35,
+     "d": 0,
+     "f": [
+      "V",
+      "V",
+      "V",
+      "V",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 1,
+     "sur": 10,
+     "v": 5
+    },
+    "h": {
+     "bc": 25,
+     "bp": 21,
+     "d": 3,
+     "f": [
+      "D",
+      "V",
+      "D",
+      "V",
+      "D"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 6,
+     "sur": 10,
+     "v": 2
+    }
+   },
+   "fl1-lens-bre": {
+    "a": {
+     "bc": 25,
+     "bp": 21,
+     "d": 3,
+     "f": [
+      "D",
+      "V",
+      "D",
+      "V",
+      "D"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 6,
+     "sur": 10,
+     "v": 2
+    },
+    "h": {
+     "bc": 27,
+     "bp": 19,
+     "d": 2,
+     "f": [
+      "D",
+      "D",
+      "V",
+      "V",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 7,
+     "sur": 10,
+     "v": 3
+    }
+   },
+   "fl1-losc-ren": {
+    "a": {
+     "bc": 27,
+     "bp": 19,
+     "d": 2,
+     "f": [
+      "V",
+      "V",
+      "D",
+      "V",
+      "D"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 8,
+     "sur": 10,
+     "v": 3
+    },
+    "h": {
+     "bc": 23,
+     "bp": 28,
+     "d": 2,
+     "f": [
+      "N",
+      "V",
+      "N",
+      "D",
+      "D"
+     ],
+     "j": 18,
+     "n": 2,
+     "rang": 5,
+     "sur": 10,
+     "v": 1
+    }
+   },
+   "fl1-nic-lens": {
+    "a": {
+     "bc": 27,
+     "bp": 19,
+     "d": 2,
+     "f": [
+      "D",
+      "D",
+      "V",
+      "V",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 7,
+     "sur": 10,
+     "v": 3
+    },
+    "h": {
+     "bc": 35,
+     "bp": 22,
+     "d": 3,
+     "f": [
+      "D",
+      "D",
+      "V",
+      "D",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 9,
+     "sur": 10,
+     "v": 2
+    }
+   },
+   "fl1-om-ol": {
+    "a": {
+     "bc": 22,
+     "bp": 31,
+     "d": 2,
+     "f": [
+      "V",
+      "D",
+      "V",
+      "D",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 4,
+     "sur": 10,
+     "v": 3
+    },
+    "h": {
+     "bc": 21,
+     "bp": 29,
+     "d": 1,
+     "f": [
+      "V",
+      "D",
+      "N",
+      "N",
+      "V"
+     ],
+     "j": 18,
+     "n": 2,
+     "rang": 3,
+     "sur": 10,
+     "v": 2
+    }
+   },
+   "fl1-psg-nan": {
+    "a": {
+     "bc": 45,
+     "bp": 19,
+     "d": 2,
+     "f": [
+      "V",
+      "V",
+      "D",
+      "D",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 10,
+     "sur": 10,
+     "v": 3
+    },
+    "h": {
+     "bc": 18,
+     "bp": 36,
+     "d": 0,
+     "f": [
+      "N",
+      "V",
+      "V",
+      "V",
+      "V"
+     ],
+     "j": 18,
+     "n": 1,
+     "rang": 2,
+     "sur": 10,
+     "v": 4
+    }
+   },
+   "fl1-ren-nic": {
+    "a": {
+     "bc": 35,
+     "bp": 22,
+     "d": 3,
+     "f": [
+      "D",
+      "D",
+      "V",
+      "D",
+      "V"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 9,
+     "sur": 10,
+     "v": 2
+    },
+    "h": {
+     "bc": 27,
+     "bp": 19,
+     "d": 2,
+     "f": [
+      "V",
+      "V",
+      "D",
+      "V",
+      "D"
+     ],
+     "j": 18,
+     "n": 0,
+     "rang": 8,
+     "sur": 10,
+     "v": 3
+    }
+   }
+  },
+  "t": 1797325200000
+ },
+ "contexte_calcul": {
+  "classement": [
+   [
+    1,
+    10,
+    10,
+    3,
+    1
+   ],
+   [
+    3,
+    5,
+    5,
+    7,
+    2
+   ],
+   [
+    2,
+    3,
+    4,
+    9,
+    3
+   ]
+  ],
+  "equipe1": {
+   "bc": 3,
+   "bp": 10,
+   "d": 1,
+   "f": [
+    "V",
+    "V",
+    "D",
+    "N",
+    "V"
+   ],
+   "j": 5,
+   "n": 1,
+   "rang": 1,
+   "sur": 3,
+   "v": 3
+  },
+  "forme1": [
+   "V",
+   "V",
+   "D",
+   "N",
+   "V"
+  ],
+  "forme2": [
+   "D",
+   "N",
+   "N",
+   "N",
+   "D"
+  ],
+  "forme3": [
+   "N",
+   "D",
+   "V",
+   "N"
+  ]
+ },
+ "corrections": [
+  [
+   200,
+   {
+    "ok": true,
+    "ver": 2
+   }
+  ],
+  [
+   400,
+   {
+    "erreur": "raison de la correction obligatoire"
+   }
+  ],
+  [
+   400,
+   {
+    "erreur": "champ non modifiable : ko"
+   }
+  ],
+  [
+   405,
+   {
+    "error": "ce code d'accès est en lecture seule"
+   }
+  ]
+ ],
+ "ecran_pronostics": {
+  "credits": {
+   "rem": 499,
+   "t": 1797325200000
+  },
+  "sansCotes": [
+   {
+    "a": "Aubagne",
+    "bk": [
+     "pinnacle"
+    ],
+    "h": "RC Lens",
+    "ko": "2026-12-17T13:00:00.000Z",
+    "lg": "Coupe de France"
+   }
+  ],
+  "upcoming": [
+   {
+    "ac": "https://crests.test/10.png",
+    "age": 10800000,
+    "away": "Nantes",
+    "best": {
+     "A": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 9.5
+     },
+     "D": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 5.7
+     },
+     "H": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 1.28
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.118,
+     "D": 0.1037,
+     "H": 0.0401
+    },
+    "disp": 0.0233,
+    "ecart": 0.5927,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/1.png",
+    "home": "Paris Saint Germain",
+    "id": "fl1-psg-nan",
+    "initial": {
+     "a": "Nantes",
+     "bk": "Winamax",
+     "c": 0.0401,
+     "fc": "a",
+     "h": "Paris Saint Germain",
+     "id": "fl1-psg-nan",
+     "ko": "2026-12-15T19:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "é",
+     "o": 1.28,
+     "p": [
+      0.7499,
+      0.1572,
+      0.0928
+     ],
+     "pick": "H",
+     "pm": [
+      0.846,
+      0.1018,
+      0.0521
+     ],
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-15T19:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 5,
+    "niveau": "élevée",
+    "nver": 1,
+    "p": {
+     "A": 0.0928,
+     "D": 0.1572,
+     "H": 0.7499
+    },
+    "pick": "H",
+    "pm": {
+     "A": 0.0521,
+     "D": 0.1018,
+     "H": 0.846
+    },
+    "raisons": [
+     "Probabilité de l’issue : 75 % (Pinnacle, marge retirée)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:48:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "unibet_fr",
+       "maj": "2026-12-15T08:45:00.000Z",
+       "nom": "Unibet"
+      },
+      {
+       "key": "netbet_fr",
+       "maj": "2026-12-15T08:40:00.000Z",
+       "nom": "NetBet"
+      },
+      {
+       "key": "pmu_fr",
+       "maj": "2026-12-15T08:42:00.000Z",
+       "nom": "PMU"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": "2026-12-15T08:54:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": "https://crests.test/3.png",
+    "age": 10800000,
+    "away": "Lyon",
+    "best": {
+     "A": {
+      "bk": "Betclic",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 2.85
+     },
+     "D": {
+      "bk": "Unibet",
+      "maj": "2026-12-15T08:49:00.000Z",
+      "o": 3.3
+     },
+     "H": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 2.4
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.0722,
+     "D": 0.0679,
+     "H": 0.0592
+    },
+    "disp": 0.0084,
+    "ecart": 0.0664,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/2.png",
+    "home": "Marseille",
+    "id": "fl1-om-ol",
+    "initial": {
+     "a": "Lyon",
+     "bk": "Winamax",
+     "c": 0.0592,
+     "fc": "a",
+     "h": "Marseille",
+     "id": "fl1-om-ol",
+     "ko": "2026-12-15T20:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "f",
+     "o": 2.4,
+     "p": [
+      0.392,
+      0.2825,
+      0.3255
+     ],
+     "pick": "H",
+     "pm": [
+      0.4395,
+      0.2603,
+      0.3002
+     ],
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-15T20:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 4,
+    "niveau": "faible",
+    "nver": 1,
+    "p": {
+     "A": 0.3255,
+     "D": 0.2825,
+     "H": 0.392
+    },
+    "pick": "H",
+    "pm": {
+     "A": 0.3002,
+     "D": 0.2603,
+     "H": 0.4395
+    },
+    "raisons": [
+     "Probabilité de l’issue : 39 % (Pinnacle, marge retirée)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "unibet_fr",
+       "maj": "2026-12-15T08:49:00.000Z",
+       "nom": "Unibet"
+      },
+      {
+       "key": "pmu_fr",
+       "maj": "2026-12-15T08:46:00.000Z",
+       "nom": "PMU"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": "2026-12-15T08:54:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": "https://crests.test/5.png",
+    "age": 10800000,
+    "away": "Lille",
+    "best": {
+     "A": {
+      "bk": "Betclic",
+      "maj": "2026-12-15T08:52:00.000Z",
+      "o": 3.9
+     },
+     "D": {
+      "bk": "Betclic",
+      "maj": "2026-12-15T08:52:00.000Z",
+      "o": 3.5
+     },
+     "H": {
+      "bk": "Unibet",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 2.3
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.063,
+     "D": 0.0657,
+     "H": -0.1335
+    },
+    "disp": 0.0864,
+    "ecart": 0.2259,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/4.png",
+    "home": "AS Monaco",
+    "id": "fl1-asm-losc",
+    "initial": {
+     "a": "Lille",
+     "bk": "Unibet",
+     "c": -0.1335,
+     "fc": "a",
+     "h": "AS Monaco",
+     "id": "fl1-asm-losc",
+     "ko": "2026-12-16T11:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "f",
+     "o": 2.3,
+     "p": [
+      0.4928,
+      0.2669,
+      0.2402
+     ],
+     "pick": "H",
+     "pm": [
+      0.5963,
+      0.2322,
+      0.1715
+     ],
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-16T11:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 4,
+    "niveau": "faible",
+    "nver": 1,
+    "p": {
+     "A": 0.2402,
+     "D": 0.2669,
+     "H": 0.4928
+    },
+    "pick": "H",
+    "pm": {
+     "A": 0.1715,
+     "D": 0.2322,
+     "H": 0.5963
+    },
+    "raisons": [
+     "Probabilité de l’issue : 49 % (Pinnacle, marge retirée).",
+     "− 1 niveau : les bookmakers ne sont pas d’accord entre eux (écart de 8,6 points)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:52:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "unibet_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Unibet"
+      },
+      {
+       "key": "netbet_fr",
+       "maj": "2026-12-15T08:48:00.000Z",
+       "nom": "NetBet"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": "2026-12-15T08:54:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": "https://crests.test/7.png",
+    "age": 10800000,
+    "away": "Nice",
+    "best": {
+     "A": {
+      "bk": "PMU",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 4.6
+     },
+     "D": {
+      "bk": "PMU",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 3.65
+     },
+     "H": {
+      "bk": "Betclic",
+      "maj": "2026-12-15T08:53:00.000Z",
+      "o": 1.7
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.0811,
+     "D": 0.079,
+     "H": 0.0685
+    },
+    "disp": 0.0074,
+    "ecart": 0.2956,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/6.png",
+    "home": "Rennes",
+    "id": "fl1-ren-nic",
+    "initial": {
+     "a": "Nice",
+     "bk": "Betclic",
+     "c": 0.0685,
+     "fc": "a",
+     "h": "Rennes",
+     "id": "fl1-ren-nic",
+     "ko": "2026-12-16T12:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "f",
+     "o": 1.7,
+     "p": [
+      0.5479,
+      0.2523,
+      0.1998
+     ],
+     "pick": "H",
+     "pm": [
+      0.4778,
+      0.2633,
+      0.2588
+     ],
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-16T12:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 2,
+    "niveau": "faible",
+    "nver": 1,
+    "p": {
+     "A": 0.1998,
+     "D": 0.2523,
+     "H": 0.5479
+    },
+    "pick": "H",
+    "pm": {
+     "A": 0.2588,
+     "D": 0.2633,
+     "H": 0.4778
+    },
+    "raisons": [
+     "Probabilité de l’issue : 55 % (Pinnacle, marge retirée).",
+     "− 1 niveau : moins de 3 bookmakers français cotent ce match."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:53:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "pmu_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "PMU"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": "2026-12-15T08:54:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": "https://crests.test/9.png",
+    "age": 10800000,
+    "away": "Brest",
+    "best": {
+     "A": {
+      "bk": "Unibet",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 5.1
+     },
+     "D": {
+      "bk": "Unibet",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 3.75
+     },
+     "H": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:52:00.000Z",
+      "o": 1.72
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.0345,
+     "D": 0.0365,
+     "H": 0.0476
+    },
+    "disp": 0.0074,
+    "ecart": 0.2968,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/8.png",
+    "home": "RC Lens",
+    "id": "fl1-lens-bre",
+    "initial": {
+     "a": "Brest",
+     "bk": "Winamax",
+     "c": 0.0476,
+     "fc": "a",
+     "h": "RC Lens",
+     "id": "fl1-lens-bre",
+     "ko": "2026-12-16T15:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "f",
+     "o": 1.72,
+     "p": [
+      0.5537,
+      0.2569,
+      0.1893
+     ],
+     "pick": "H",
+     "pm": [
+      0.3933,
+      0.297,
+      0.3097
+     ],
+     "ref": 0,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-16T15:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "A",
+    "nFR": 4,
+    "niveau": "faible",
+    "nver": 1,
+    "p": {
+     "A": 0.1893,
+     "D": 0.2569,
+     "H": 0.5537
+    },
+    "pick": "H",
+    "pm": {
+     "A": 0.3097,
+     "D": 0.297,
+     "H": 0.3933
+    },
+    "raisons": [
+     "Probabilité de l’issue : 55 % (moyenne des bookmakers français, marge retirée).",
+     "− 1 niveau : pas de cote Pinnacle : référence moins fiable."
+    ],
+    "ref": "fr",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:52:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:52:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "unibet_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "Unibet"
+      },
+      {
+       "key": "netbet_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "NetBet"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": null,
+     "ref": "moyenne des bookmakers français (marge retirée)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": null,
+    "age": 10800000,
+    "away": "Talavera",
+    "best": {
+     "A": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 21
+     },
+     "D": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 9.5
+     },
+     "H": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 1.09
+     }
+    },
+    "coupe": true,
+    "cout": {
+     "A": 0.1326,
+     "D": 0.0974,
+     "H": 0.0586
+    },
+    "disp": 0.014,
+    "ecart": 0.7687,
+    "em": null,
+    "fraicheur": "actuelle",
+    "hc": null,
+    "home": "Real Madrid",
+    "id": "cdr-rm-tal",
+    "initial": {
+     "a": "Talavera",
+     "bk": "Winamax",
+     "c": 0.0586,
+     "fc": "a",
+     "h": "Real Madrid",
+     "id": "cdr-rm-tal",
+     "ko": "2026-12-16T15:00:00.000Z",
+     "lc": "XCDR",
+     "lg": "Copa del Rey",
+     "m": "1x2",
+     "nv": "é",
+     "o": 1.09,
+     "p": [
+      0.8637,
+      0.095,
+      0.0413
+     ],
+     "pick": "H",
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-16T15:00:00.000Z",
+    "lc": "XCDR",
+    "lg": "Copa del Rey",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 3,
+    "niveau": "élevée",
+    "nver": 1,
+    "p": {
+     "A": 0.0413,
+     "D": 0.095,
+     "H": 0.8637
+    },
+    "pick": "H",
+    "pm": null,
+    "raisons": [
+     "Probabilité de l’issue : 86 % (Pinnacle, marge retirée)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "unibet_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Unibet"
+      }
+     ],
+     "modele": null,
+     "pinMaj": "2026-12-15T08:54:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": "https://crests.test/8.png",
+    "age": 10800000,
+    "away": "RC Lens",
+    "best": {
+     "A": {
+      "bk": "Unibet",
+      "maj": "2026-12-15T08:48:00.000Z",
+      "o": 3.55
+     },
+     "D": {
+      "bk": "Unibet",
+      "maj": "2026-12-15T08:48:00.000Z",
+      "o": 3.35
+     },
+     "H": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 2.3
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.078,
+     "D": 0.0531,
+     "H": -0.0525
+    },
+    "disp": 0.0437,
+    "ecart": 0.175,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/7.png",
+    "home": "Nice",
+    "id": "fl1-nic-lens",
+    "initial": {
+     "a": "RC Lens",
+     "bk": "Winamax",
+     "c": -0.0525,
+     "fc": "a",
+     "h": "Nice",
+     "id": "fl1-nic-lens",
+     "ko": "2026-12-16T19:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "m",
+     "o": 2.3,
+     "p": [
+      0.4576,
+      0.2826,
+      0.2597
+     ],
+     "pick": "H",
+     "pm": [
+      0.4051,
+      0.2693,
+      0.3256
+     ],
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-16T19:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 4,
+    "niveau": "modérée",
+    "nver": 1,
+    "p": {
+     "A": 0.2597,
+     "D": 0.2826,
+     "H": 0.4576
+    },
+    "pick": "H",
+    "pm": {
+     "A": 0.3256,
+     "D": 0.2693,
+     "H": 0.4051
+    },
+    "raisons": [
+     "Probabilité de l’issue : 46 % (Pinnacle, marge retirée)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "unibet_fr",
+       "maj": "2026-12-15T08:48:00.000Z",
+       "nom": "Unibet"
+      },
+      {
+       "key": "netbet_fr",
+       "maj": "2026-12-15T08:48:00.000Z",
+       "nom": "NetBet"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": "2026-12-15T08:52:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": "https://crests.test/6.png",
+    "age": 10800000,
+    "away": "Rennes",
+    "best": {
+     "A": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 3.75
+     },
+     "D": {
+      "bk": "Betclic",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 3.4
+     },
+     "H": {
+      "bk": "NetBet",
+      "maj": "2026-12-15T04:00:00.000Z",
+      "o": 2.2
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.0773,
+     "D": 0.0678,
+     "H": -0.0555
+    },
+    "disp": 0.0514,
+    "ecart": 0.2056,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/5.png",
+    "home": "Lille",
+    "id": "fl1-losc-ren",
+    "initial": {
+     "a": "Rennes",
+     "bk": "NetBet",
+     "c": -0.0555,
+     "fc": "a",
+     "h": "Lille",
+     "id": "fl1-losc-ren",
+     "ko": "2026-12-16T21:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "f",
+     "o": 2.2,
+     "p": [
+      0.4798,
+      0.2742,
+      0.246
+     ],
+     "pick": "H",
+     "pm": [
+      0.5557,
+      0.2537,
+      0.1906
+     ],
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-16T21:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 4,
+    "niveau": "faible",
+    "nver": 1,
+    "p": {
+     "A": 0.246,
+     "D": 0.2742,
+     "H": 0.4798
+    },
+    "pick": "H",
+    "pm": {
+     "A": 0.1906,
+     "D": 0.2537,
+     "H": 0.5557
+    },
+    "raisons": [
+     "Probabilité de l’issue : 48 % (Pinnacle, marge retirée).",
+     "− 1 niveau : les bookmakers ne sont pas d’accord entre eux (écart de 5,1 points)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "netbet_fr",
+       "maj": "2026-12-15T04:00:00.000Z",
+       "nom": "NetBet"
+      },
+      {
+       "key": "pmu_fr",
+       "maj": null,
+       "nom": "PMU"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": "2026-12-15T08:53:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": "https://crests.test/4.png",
+    "age": 10800000,
+    "away": "AS Monaco",
+    "best": {
+     "A": {
+      "bk": "PMU",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 2.52
+     },
+     "D": {
+      "bk": "NetBet",
+      "maj": "2026-12-15T08:50:00.000Z",
+      "o": 3.02
+     },
+     "H": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T08:51:00.000Z",
+      "o": 2.85
+     }
+    },
+    "coupe": false,
+    "cout": {
+     "A": 0.0787,
+     "D": 0.074,
+     "H": 0.0658
+    },
+    "disp": 0.0033,
+    "ecart": 0.0378,
+    "em": "https://crests.test/fl1.png",
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/9.png",
+    "home": "Brest",
+    "id": "fl1-bre-asm",
+    "initial": {
+     "a": "AS Monaco",
+     "bk": "PMU",
+     "c": 0.0787,
+     "fc": "a",
+     "h": "Brest",
+     "id": "fl1-bre-asm",
+     "ko": "2026-12-17T01:00:00.000Z",
+     "lc": "FL1",
+     "lg": "Ligue 1",
+     "m": "1x2",
+     "nv": "f",
+     "o": 2.52,
+     "p": [
+      0.3278,
+      0.3066,
+      0.3656
+     ],
+     "pick": "A",
+     "pm": [
+      0.2253,
+      0.2713,
+      0.5035
+     ],
+     "ref": 1,
+     "t": 1797327900000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-17T01:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 4,
+    "niveau": "faible",
+    "nver": 1,
+    "p": {
+     "A": 0.3656,
+     "D": 0.3066,
+     "H": 0.3278
+    },
+    "pick": "A",
+    "pm": {
+     "A": 0.5035,
+     "D": 0.2713,
+     "H": 0.2253
+    },
+    "raisons": [
+     "Probabilité de l’issue : 37 % (Pinnacle, marge retirée)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T08:51:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "netbet_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "NetBet"
+      },
+      {
+       "key": "pmu_fr",
+       "maj": "2026-12-15T08:50:00.000Z",
+       "nom": "PMU"
+      }
+     ],
+     "modele": "modèle statistique de buts (Poisson), utilisé seulement comme second avis",
+     "pinMaj": "2026-12-15T08:54:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797325200000
+   },
+   {
+    "ac": null,
+    "age": 8100000,
+    "away": "Le Mans",
+    "best": {
+     "A": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T09:35:00.000Z",
+      "o": 13.5
+     },
+     "D": {
+      "bk": "Betclic",
+      "maj": "2026-12-15T09:35:00.000Z",
+      "o": 7
+     },
+     "H": {
+      "bk": "Winamax",
+      "maj": "2026-12-15T09:35:00.000Z",
+      "o": 1.16
+     }
+    },
+    "coupe": true,
+    "cout": {
+     "A": 0.1408,
+     "D": 0.109,
+     "H": 0.0615
+    },
+    "disp": 0.0132,
+    "ecart": 0.6818,
+    "em": null,
+    "fraicheur": "actuelle",
+    "hc": "https://crests.test/1.png",
+    "home": "Paris Saint Germain",
+    "id": "cdf-psg-lemans",
+    "initial": {
+     "a": "Le Mans",
+     "bk": "Winamax",
+     "c": 0.0615,
+     "fc": "a",
+     "h": "Paris Saint Germain",
+     "id": "cdf-psg-lemans",
+     "ko": "2026-12-17T11:00:00.000Z",
+     "lc": "XCDF",
+     "lg": "Coupe de France",
+     "m": "1x2",
+     "nv": "é",
+     "o": 1.16,
+     "p": [
+      0.8091,
+      0.1273,
+      0.0636
+     ],
+     "pick": "H",
+     "ref": 1,
+     "t": 1797328800000,
+     "v": "p1.1",
+     "ver": 1
+    },
+    "ko": "2026-12-17T11:00:00.000Z",
+    "lc": "XCDF",
+    "lg": "Coupe de France",
+    "m": "1x2",
+    "moinsCher": "H",
+    "nFR": 4,
+    "niveau": "élevée",
+    "nver": 1,
+    "p": {
+     "A": 0.0636,
+     "D": 0.1273,
+     "H": 0.8091
+    },
+    "pick": "H",
+    "pm": null,
+    "raisons": [
+     "Probabilité de l’issue : 81 % (Pinnacle, marge retirée)."
+    ],
+    "ref": "pinnacle",
+    "sources": {
+     "bookmakers": [
+      {
+       "key": "betclic_fr",
+       "maj": "2026-12-15T09:35:00.000Z",
+       "nom": "Betclic"
+      },
+      {
+       "key": "winamax_fr",
+       "maj": "2026-12-15T09:35:00.000Z",
+       "nom": "Winamax"
+      },
+      {
+       "key": "unibet_fr",
+       "maj": "2026-12-15T09:35:00.000Z",
+       "nom": "Unibet"
+      },
+      {
+       "key": "pmu_fr",
+       "maj": "2026-12-15T09:35:00.000Z",
+       "nom": "PMU"
+      }
+     ],
+     "modele": null,
+     "pinMaj": "2026-12-15T09:39:00.000Z",
+     "ref": "Pinnacle (marge retirée, méthode proportionnelle)"
+    },
+    "st": 1797327900000
+   }
+  ],
+  "verif": 1797335100000
+ },
+ "empreinte_moteur_value": {
+  "lib.js": "690085ce062ef235",
+  "worker.js:BK": "7f0936ae601157a3",
+  "worker.js:FR": "dbb328b46bdb0a1d",
+  "worker.js:LG": "fde90b30397f1ee3",
+  "worker.js:META_FIELDS": "5f860ea4bd32220f",
+  "worker.js:OD": "0409eb35bc16484e",
+  "worker.js:STOP": "f9bdbef05f28eee0",
+  "worker.js:W_MODEL": "fac4e22c623825f4",
+  "worker.js:addCand": "5a07c55729e1544c",
+  "worker.js:addEntry": "3b5fb59d057c884e",
+  "worker.js:analyse": "1a16a76136ec3e0d",
+  "worker.js:analyseLeague": "88b805351e2024c1",
+  "worker.js:candMeta": "9b760795e5984846",
+  "worker.js:closing": "f524c4df102e0c99",
+  "worker.js:cmpInfo": "8b72d251868f223e",
+  "worker.js:compact": "a1f7f74c31203842",
+  "worker.js:creditGuard": "2237994324a1264e",
+  "worker.js:decide": "c64c062fb0842503",
+  "worker.js:evalEv": "151a35fdc0256729",
+  "worker.js:fd": "2fcfe0dc34263f75",
+  "worker.js:findTeam": "856d46c1a3280037",
+  "worker.js:fit": "01db746dd8e6b930",
+  "worker.js:freshInfo": "1d73b62db649c7df",
+  "worker.js:getCfg": "32e7fdec9746d412",
+  "worker.js:getJSON": "1e989d12e4853397",
+  "worker.js:liveTask": "9111394233b53d0d",
+  "worker.js:modelFor": "a5396454d9690b80",
+  "worker.js:nsim": "dc59a23bfab7993f",
+  "worker.js:pm": "53e7a14e8f9e1a99",
+  "worker.js:pois": "3951327ee33d31d7",
+  "worker.js:predict": "ad6651e5894c65b2",
+  "worker.js:putSuivi": "27fbaa2bd74b93d7",
+  "worker.js:r4": "18a4fd022b0b78af",
+  "worker.js:results": "f2cbd3e8cd45e9a4",
+  "worker.js:setCredits": "35c91c65c702c4fc",
+  "worker.js:sim": "8a76dd7ec4b241dd",
+  "worker.js:toks": "f3e6f7464cae2397"
+ },
+ "enregistres_jour1": [
+  "cdf-psg-lemans",
+  "cdr-rm-tal",
+  "fl1-asm-losc",
+  "fl1-bre-asm",
+  "fl1-lens-bre",
+  "fl1-losc-ren",
+  "fl1-nic-lens",
+  "fl1-om-ol",
+  "fl1-psg-nan",
+  "fl1-ren-nic"
+ ],
+ "fraicheur_cotes": [
+  {
+   "cas": "fraîches",
+   "ok": true,
+   "raisons": [],
+   "statut": "ok"
+  },
+  {
+   "cas": "vieille de 4 h",
+   "ok": false,
+   "raisons": [
+    "cote française trop ancienne",
+    "écart trop grand entre les deux sources"
+   ],
+   "statut": "stale_fr"
+  },
+  {
+   "cas": "inconnue",
+   "ok": false,
+   "raisons": [
+    "fraîcheur de la cote française inconnue"
+   ],
+   "statut": "unknown_fr"
+  },
+  {
+   "cas": "dans le futur",
+   "ok": false,
+   "raisons": [
+    "horodatage de la cote française dans le futur"
+   ],
+   "statut": "invalid"
+  },
+  {
+   "cas": "écart de 2 h avec Pinnacle",
+   "ok": false,
+   "raisons": [
+    "écart trop grand entre les deux sources"
+   ],
+   "statut": "gap"
+  }
+ ],
+ "fraicheur_pronos": [
+  {
+   "age_ms": 0,
+   "niveau": "actuelle"
+  },
+  {
+   "age_ms": 1,
+   "niveau": "actuelle"
+  },
+  {
+   "age_ms": 43200000,
+   "niveau": "actuelle"
+  },
+  {
+   "age_ms": 43200001,
+   "niveau": "ancienne"
+  },
+  {
+   "age_ms": 108000000,
+   "niveau": "ancienne"
+  },
+  {
+   "age_ms": 108000001,
+   "niveau": "périmée"
+  },
+  {
+   "age_ms": -5,
+   "niveau": "inconnue"
+  }
+ ],
+ "historique": {
+  "records": [
+   {
+    "a": "Le Mans",
+    "bk": "Winamax",
+    "c": 0.0615,
+    "fc": "a",
+    "h": "Paris Saint Germain",
+    "id": "cdf-psg-lemans",
+    "ko": "2026-12-17T11:00:00.000Z",
+    "lc": "XCDF",
+    "lg": "Coupe de France",
+    "m": "1x2",
+    "nv": "é",
+    "nver": 1,
+    "o": 1.16,
+    "p": [
+     0.8091,
+     0.1273,
+     0.0636
+    ],
+    "pick": "H",
+    "ref": 1,
+    "t": 1797328800000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "AS Monaco",
+    "bk": "PMU",
+    "c": 0.0787,
+    "corr": "test : correction avant le match",
+    "fc": "a",
+    "h": "Brest",
+    "id": "fl1-bre-asm",
+    "ko": "2026-12-17T01:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "m",
+    "nver": 2,
+    "o": 2.52,
+    "p": [
+     0.3278,
+     0.3066,
+     0.3656
+    ],
+    "pick": "A",
+    "pm": [
+     0.2253,
+     0.2713,
+     0.5035
+    ],
+    "ref": 1,
+    "t": 1797336000000,
+    "v": "p1.1",
+    "ver": 2
+   },
+   {
+    "a": "Rennes",
+    "bk": "NetBet",
+    "c": -0.0555,
+    "fc": "a",
+    "h": "Lille",
+    "id": "fl1-losc-ren",
+    "ko": "2026-12-16T21:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "f",
+    "nver": 1,
+    "o": 2.2,
+    "p": [
+     0.4798,
+     0.2742,
+     0.246
+    ],
+    "pick": "H",
+    "pm": [
+     0.5557,
+     0.2537,
+     0.1906
+    ],
+    "ref": 1,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "RC Lens",
+    "bk": "Winamax",
+    "c": -0.0525,
+    "fc": "a",
+    "h": "Nice",
+    "id": "fl1-nic-lens",
+    "ko": "2026-12-16T19:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "m",
+    "nver": 1,
+    "o": 2.3,
+    "p": [
+     0.4576,
+     0.2826,
+     0.2597
+    ],
+    "pick": "H",
+    "pm": [
+     0.4051,
+     0.2693,
+     0.3256
+    ],
+    "ref": 1,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "Talavera",
+    "bk": "Winamax",
+    "c": 0.0586,
+    "fc": "a",
+    "h": "Real Madrid",
+    "id": "cdr-rm-tal",
+    "ko": "2026-12-16T15:00:00.000Z",
+    "lc": "XCDR",
+    "lg": "Copa del Rey",
+    "m": "1x2",
+    "nv": "é",
+    "nver": 1,
+    "o": 1.09,
+    "p": [
+     0.8637,
+     0.095,
+     0.0413
+    ],
+    "pick": "H",
+    "ref": 1,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "Brest",
+    "bk": "Winamax",
+    "c": 0.0476,
+    "fc": "a",
+    "h": "RC Lens",
+    "id": "fl1-lens-bre",
+    "ko": "2026-12-16T15:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "f",
+    "nver": 1,
+    "o": 1.72,
+    "p": [
+     0.5537,
+     0.2569,
+     0.1893
+    ],
+    "pick": "H",
+    "pm": [
+     0.3933,
+     0.297,
+     0.3097
+    ],
+    "ref": 0,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "Nice",
+    "bk": "Betclic",
+    "c": 0.0685,
+    "fc": "a",
+    "h": "Rennes",
+    "id": "fl1-ren-nic",
+    "ko": "2026-12-16T12:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "f",
+    "nver": 1,
+    "o": 1.7,
+    "p": [
+     0.5479,
+     0.2523,
+     0.1998
+    ],
+    "pick": "H",
+    "pm": [
+     0.4778,
+     0.2633,
+     0.2588
+    ],
+    "ref": 1,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "Lille",
+    "bk": "Unibet",
+    "c": -0.1335,
+    "fc": "a",
+    "h": "AS Monaco",
+    "id": "fl1-asm-losc",
+    "ko": "2026-12-16T11:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "f",
+    "nver": 1,
+    "o": 2.3,
+    "p": [
+     0.4928,
+     0.2669,
+     0.2402
+    ],
+    "pick": "H",
+    "pm": [
+     0.5963,
+     0.2322,
+     0.1715
+    ],
+    "ref": 1,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "Lyon",
+    "bk": "Winamax",
+    "c": 0.0592,
+    "fc": "a",
+    "h": "Marseille",
+    "id": "fl1-om-ol",
+    "ko": "2026-12-15T20:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "f",
+    "nver": 1,
+    "o": 2.4,
+    "p": [
+     0.392,
+     0.2825,
+     0.3255
+    ],
+    "pick": "H",
+    "pm": [
+     0.4395,
+     0.2603,
+     0.3002
+    ],
+    "ref": 1,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   },
+   {
+    "a": "Nantes",
+    "bk": "Winamax",
+    "c": 0.0401,
+    "fc": "a",
+    "h": "Paris Saint Germain",
+    "id": "fl1-psg-nan",
+    "ko": "2026-12-15T19:00:00.000Z",
+    "lc": "FL1",
+    "lg": "Ligue 1",
+    "m": "1x2",
+    "nv": "é",
+    "nver": 2,
+    "o": 1.28,
+    "p": [
+     0.7499,
+     0.1572,
+     0.0928
+    ],
+    "pick": "H",
+    "pm": [
+     0.846,
+     0.1018,
+     0.0521
+    ],
+    "ref": 1,
+    "t": 1797327900000,
+    "v": "p1.1",
+    "ver": 1
+   }
+  ],
+  "res": {
+   "cdf-psg-lemans": {
+    "final": "1-1",
+    "ga": 1,
+    "gh": 1,
+    "k": "D",
+    "mode": "penalties",
+    "score": "1-1",
+    "src": "api-ninjas",
+    "t": 1797674400000
+   },
+   "fl1-asm-losc": {
+    "ga": 2,
+    "gh": 0,
+    "k": "A",
+    "score": "0-2",
+    "t": 1797672600000
+   },
+   "fl1-bre-asm": {
+    "ga": 3,
+    "gh": 1,
+    "k": "A",
+    "score": "1-3",
+    "t": 1797672600000
+   },
+   "fl1-lens-bre": {
+    "ga": 0,
+    "gh": 1,
+    "k": "H",
+    "score": "1-0",
+    "t": 1797672600000
+   },
+   "fl1-losc-ren": {
+    "ga": 2,
+    "gh": 2,
+    "k": "D",
+    "score": "2-2",
+    "t": 1797672600000
+   },
+   "fl1-nic-lens": {
+    "ga": 0,
+    "gh": 0,
+    "k": "D",
+    "score": "0-0",
+    "t": 1797672600000
+   },
+   "fl1-om-ol": {
+    "ga": 1,
+    "gh": 1,
+    "k": "D",
+    "score": "1-1",
+    "t": 1797672600000
+   },
+   "fl1-psg-nan": {
+    "ga": 0,
+    "gh": 3,
+    "k": "H",
+    "score": "3-0",
+    "t": 1797672600000
+   },
+   "fl1-ren-nic": {
+    "ga": 1,
+    "gh": 2,
+    "k": "H",
+    "score": "2-1",
+    "t": 1797672600000
+   }
+  }
+ },
+ "marge": [
+  {
+   "cotes": [
+    1.3,
+    6.2,
+    10.5
+   ],
+   "r": {
+    "power": {
+     "marge": 0.0257591870495,
+     "p": {
+      "A": 0.0873437336899,
+      "D": 0.150816525429,
+      "H": 0.761839740881
+     }
+    },
+    "prop": {
+     "marge": 0.0257591870495,
+     "p": {
+      "A": 0.092846446262,
+      "D": 0.157239949315,
+      "H": 0.749913604423
+     }
+    },
+    "shin": {
+     "marge": 0.0257591870495,
+     "p": {
+      "A": 0.0882588034444,
+      "D": 0.153812465094,
+      "H": 0.757928731461
+     }
+    }
+   }
+  },
+  {
+   "cotes": [
+    2.45,
+    3.4,
+    2.95
+   ],
+   "r": {
+    "power": {
+     "marge": 0.0412639632124,
+     "p": {
+      "A": 0.325135046669,
+      "D": 0.280562533447,
+      "H": 0.394302419884
+     }
+    },
+    "prop": {
+     "marge": 0.0412639632124,
+     "p": {
+      "A": 0.325549584758,
+      "D": 0.282462139717,
+      "H": 0.391988275525
+     }
+    },
+    "shin": {
+     "marge": 0.0412639632124,
+     "p": {
+      "A": 0.325308286452,
+      "D": 0.280905148174,
+      "H": 0.393786565374
+     }
+    }
+   }
+  },
+  {
+   "cotes": [
+    1.95,
+    3.6,
+    4
+   ],
+   "r": {
+    "power": {
+     "marge": 0.0405982905983,
+     "p": {
+      "A": 0.236605994839,
+      "D": 0.263998072323,
+      "H": 0.499395932839
+     }
+    },
+    "prop": {
+     "marge": 0.0405982905983,
+     "p": {
+      "A": 0.240246406571,
+      "D": 0.266940451745,
+      "H": 0.492813141684
+     }
+    },
+    "shin": {
+     "marge": 0.0405982905983,
+     "p": {
+      "A": 0.237438923318,
+      "D": 0.264929042313,
+      "H": 0.497632034369
+     }
+    }
+   }
+  },
+  {
+   "cotes": [
+    2.1,
+    3.4,
+    3.7
+   ],
+   "r": {
+    "power": {
+     "marge": 0.0405783935196,
+     "p": {
+      "A": 0.256876705256,
+      "D": 0.280462073375,
+      "H": 0.462661221369
+     }
+    },
+    "prop": {
+     "marge": 0.0405783935196,
+     "p": {
+      "A": 0.259730811204,
+      "D": 0.282648235722,
+      "H": 0.457620953074
+     }
+    },
+    "shin": {
+     "marge": 0.0405783935196,
+     "p": {
+      "A": 0.25751205928,
+      "D": 0.281114758181,
+      "H": 0.461373182539
+     }
+    }
+   }
+  },
+  {
+   "cotes": [
+    3,
+    3,
+    3
+   ],
+   "r": {
+    "power": {
+     "marge": 0,
+     "p": {
+      "A": 0.333333333333,
+      "D": 0.333333333333,
+      "H": 0.333333333333
+     }
+    },
+    "prop": {
+     "marge": 0,
+     "p": {
+      "A": 0.333333333333,
+      "D": 0.333333333333,
+      "H": 0.333333333333
+     }
+    },
+    "shin": {
+     "marge": 0,
+     "p": {
+      "A": 0.333333333333,
+      "D": 0.333333333333,
+      "H": 0.333333333333
+     }
+    }
+   }
+  },
+  {
+   "cotes": [
+    1.01,
+    25,
+    40
+   ],
+   "r": {
+    "power": {
+     "marge": 0.055099009901,
+     "p": {
+      "A": 0.00480652800993,
+      "D": 0.00948836815283,
+      "H": 0.985705103837
+     }
+    },
+    "prop": {
+     "marge": 0.055099009901,
+     "p": {
+      "A": 0.023694458781,
+      "D": 0.0379111340496,
+      "H": 0.938394407169
+     }
+    },
+    "shin": {
+     "marge": 0.055099009901,
+     "p": {
+      "A": 0.0120590138996,
+      "D": 0.0247307430561,
+      "H": 0.963210243044
+     }
+    }
+   }
+  },
+  {
+   "cotes": [
+    2.9,
+    3.1,
+    2.6
+   ],
+   "r": {
+    "power": {
+     "marge": 0.0520236159836,
+     "p": {
+      "A": 0.367188770861,
+      "D": 0.305347364642,
+      "H": 0.327463864497
+     }
+    },
+    "prop": {
+     "marge": 0.0520236159836,
+     "p": {
+      "A": 0.365595770638,
+      "D": 0.306628710858,
+      "H": 0.327775518503
+     }
+    },
+    "shin": {
+     "marge": 0.0520236159836,
+     "p": {
+      "A": 0.366839319425,
+      "D": 0.305600522236,
+      "H": 0.327560158339
+     }
+    }
+   }
+  },
+  {
+   "cotes": [
+    1.5,
+    4,
+    7.5
+   ],
+   "r": {
+    "power": {
+     "marge": 0.05,
+     "p": {
+      "A": 0.118486691752,
+      "D": 0.230497266444,
+      "H": 0.651016041804
+     }
+    },
+    "prop": {
+     "marge": 0.05,
+     "p": {
+      "A": 0.126984126984,
+      "D": 0.238095238095,
+      "H": 0.634920634921
+     }
+    },
+    "shin": {
+     "marge": 0.05,
+     "p": {
+      "A": 0.119423218108,
+      "D": 0.234452448467,
+      "H": 0.646124333425
+     }
+    }
+   }
+  }
+ ],
+ "marge_refus": [
+  "cote ≤ 1 (H)",
+  "cote invalide (H)",
+  "somme des probabilités implicites < 100 % (cotes incohérentes)",
+  "cotes absentes",
+  "marge anormale (124.4 %)"
+ ],
+ "moteur_value": {
+  "candidats": [
+   {
+    "ba": "Unibet",
+    "bf": "Unibet",
+    "id": "fl1-asm-losc|H",
+    "oa": 2.3,
+    "of": 2.3,
+    "p": {
+     "power": 0.4994,
+     "prop": 0.4928,
+     "shin": 0.4976
+    },
+    "v": {
+     "power": 0.1486,
+     "prop": 0.1335,
+     "shin": 0.1446
+    },
+    "var": "111111"
+   },
+   {
+    "ba": "NetBet",
+    "bf": "Winamax",
+    "id": "fl1-losc-ren|H",
+    "oa": 2.2,
+    "of": 1.96,
+    "p": {
+     "power": 0.486,
+     "prop": 0.4798,
+     "shin": 0.4844
+    },
+    "v": {
+     "power": 0.0693,
+     "prop": 0.0555,
+     "shin": 0.0656
+    },
+    "var": "101010"
+   },
+   {
+    "ba": "Winamax",
+    "bf": "Winamax",
+    "id": "fl1-nic-lens|H",
+    "oa": 2.3,
+    "of": 2.3,
+    "p": {
+     "power": 0.4627,
+     "prop": 0.4576,
+     "shin": 0.4614
+    },
+    "v": {
+     "power": 0.0641,
+     "prop": 0.0525,
+     "shin": 0.0612
+    },
+    "var": "111111"
+   }
+  ],
+  "decisions": [
+   {
+    "best": {
+     "k": "H",
+     "o": 1.28,
+     "vf": -0.040110586338
+    },
+    "cons": {
+     "A": 0.092846446262,
+     "D": 0.157239949315,
+     "H": 0.749913604423
+    },
+    "id": "fl1-psg-nan",
+    "nFR": 5,
+    "non": "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : Domicile, -4,0 %).",
+    "pr": {
+     "A": 0.0521401958339,
+     "D": 0.101814910099,
+     "H": 0.846044894067
+    },
+    "ref": "Pinnacle",
+    "refus": null
+   },
+   {
+    "best": {
+     "k": "H",
+     "o": 2.4,
+     "vf": -0.0592281387396
+    },
+    "cons": {
+     "A": 0.325549584758,
+     "D": 0.282462139717,
+     "H": 0.391988275525
+    },
+    "id": "fl1-om-ol",
+    "nFR": 4,
+    "non": "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : Domicile, -5,9 %).",
+    "pr": {
+     "A": 0.300169366435,
+     "D": 0.260290486192,
+     "H": 0.439540147373
+    },
+    "ref": "Pinnacle",
+    "refus": null
+   },
+   {
+    "best": {
+     "k": "H",
+     "o": 2.3,
+     "vf": 0.133470225873
+    },
+    "cons": {
+     "A": 0.240246406571,
+     "D": 0.266940451745,
+     "H": 0.492813141684
+    },
+    "id": "fl1-asm-losc",
+    "nFR": 4,
+    "non": null,
+    "pr": {
+     "A": 0.171522082437,
+     "D": 0.232166235106,
+     "H": 0.596311682456
+    },
+    "ref": "Pinnacle",
+    "refus": null
+   },
+   {
+    "best": {
+     "k": "H",
+     "o": 1.7,
+     "vf": -0.068549113848
+    },
+    "cons": {
+     "A": 0.199759687594,
+     "D": 0.252328026434,
+     "H": 0.547912285972
+    },
+    "id": "fl1-ren-nic",
+    "nFR": 2,
+    "non": "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : Domicile, -6,9 %).",
+    "pr": {
+     "A": 0.258848358212,
+     "D": 0.263343615088,
+     "H": 0.4778080267
+    },
+    "ref": "Pinnacle",
+    "refus": null
+   },
+   {
+    "best": null,
+    "cons": {
+     "A": 0.189320233503,
+     "D": 0.256937686221,
+     "H": 0.553742080276
+    },
+    "id": "fl1-lens-bre",
+    "nFR": 4,
+    "non": "Pas de cote Pinnacle de référence pour ce match.",
+    "pr": {
+     "A": 0.30965859818,
+     "D": 0.297046043589,
+     "H": 0.393295358231
+    },
+    "ref": "moyenne FR",
+    "refus": null
+   },
+   {
+    "best": {
+     "k": "H",
+     "o": 2.3,
+     "vf": 0.0525281920698
+    },
+    "cons": {
+     "A": 0.259730811204,
+     "D": 0.282648235722,
+     "H": 0.457620953074
+    },
+    "id": "fl1-nic-lens",
+    "nFR": 4,
+    "non": null,
+    "pr": {
+     "A": 0.325595392358,
+     "D": 0.269288340995,
+     "H": 0.405116266647
+    },
+    "ref": "Pinnacle",
+    "refus": null
+   },
+   {
+    "best": {
+     "k": "H",
+     "o": 2.2,
+     "vf": 0.0555360281195
+    },
+    "cons": {
+     "A": 0.2460456942,
+     "D": 0.274165202109,
+     "H": 0.479789103691
+    },
+    "id": "fl1-losc-ren",
+    "nFR": 4,
+    "non": "Value de +5,6 % (Domicile à 2,20 chez NetBet) refusée : cote française trop ancienne ; écart trop grand entre les deux sources. Cote NetBet : relevée il y a 5 h (limite 180 min) ; Pinnacle : il y a 7 min (limite 180 min) ; écart 4.9 h (limite 60 min).",
+    "pr": {
+     "A": 0.190552765994,
+     "D": 0.253717771465,
+     "H": 0.555729462541
+    },
+    "ref": "Pinnacle",
+    "refus": "fraicheur"
+   },
+   {
+    "best": {
+     "k": "H",
+     "o": 2.85,
+     "vf": -0.0658397722651
+    },
+    "cons": {
+     "A": 0.365595770638,
+     "D": 0.306628710858,
+     "H": 0.327775518503
+    },
+    "id": "fl1-bre-asm",
+    "nFR": 4,
+    "non": "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : Domicile, -6,6 %).",
+    "pr": {
+     "A": 0.503465374133,
+     "D": 0.271281372047,
+     "H": 0.22525325382
+    },
+    "ref": "Pinnacle",
+    "refus": null
+   },
+   {
+    "best": {
+     "k": "A",
+     "o": 2.72,
+     "vf": -0.0702151394422
+    },
+    "cons": {
+     "A": 0.341832669323,
+     "D": 0.290039840637,
+     "H": 0.36812749004
+    },
+    "id": "fl1-nic-losc",
+    "nFR": 3,
+    "non": "Aucune cote française ne dépasse assez la cote juste de Pinnacle (la meilleure : Extérieur, -7,0 %).",
+    "pr": {
+     "A": 0.454581595691,
+     "D": 0.25013514373,
+     "H": 0.295283260579
+    },
+    "ref": "Pinnacle",
+    "refus": null
+   }
+  ],
+  "journal": [
+   {
+    "bk": "Unibet",
+    "conf": 100,
+    "cote": 2.3,
+    "fraicheur": {
+     "ecart": 4,
+     "francais": {
+      "age": 10,
+      "bookmaker": "Unibet",
+      "src": "marché",
+      "ts": 1797324600000
+     },
+     "pinnacle": {
+      "age": 6,
+      "src": "marché",
+      "ts": 1797324840000
+     }
+    },
+    "id": "fl1-asm-losc|H",
+    "modele": "v2.1-strict",
+    "p": 0.492813141684,
+    "pari": "Domicile",
+    "value": 0.133470225873
+   },
+   {
+    "bk": "Winamax",
+    "conf": 100,
+    "cote": 2.3,
+    "fraicheur": {
+     "ecart": 2,
+     "francais": {
+      "age": 10,
+      "bookmaker": "Winamax",
+      "src": "marché",
+      "ts": 1797324600000
+     },
+     "pinnacle": {
+      "age": 8,
+      "src": "marché",
+      "ts": 1797324720000
+     }
+    },
+    "id": "fl1-nic-lens|H",
+    "modele": "v2.1-strict",
+    "p": 0.457620953074,
+    "pari": "Domicile",
+    "value": 0.0525281920698
+   }
+  ]
+ },
+ "moteur_value_suivi": {
+  "fl1-asm-losc|H": {
+   "res": {
+    "k": "A",
+    "score": "0-2"
+   }
+  },
+  "fl1-losc-ren|H": {
+   "res": {
+    "k": "D",
+    "score": "2-2"
+   }
+  },
+  "fl1-nic-lens|H": {
+   "res": {
+    "k": "D",
+    "score": "0-0"
+   }
+  }
+ },
+ "passages_cron_jour1": [
+  {
+   "analyse": "FL1",
+   "err": [],
+   "h": "09:00",
+   "pron": null,
+   "pronCoupe": {
+    "coupe": {
+     "events": 1,
+     "lus": 1,
+     "sansAnalyse": 0
+    }
+   },
+   "res": {
+    "added": 2,
+    "cands": 3,
+    "events": 9,
+    "merr": null,
+    "refusFraicheur": 1
+   }
+  },
+  {
+   "analyse": "BL1",
+   "err": [],
+   "h": "09:15",
+   "pron": null,
+   "pronCoupe": {
+    "coupe": {
+     "inactive": true
+    }
+   },
+   "res": {
+    "events": 0
+   }
+  },
+  {
+   "analyse": "CL",
+   "err": [],
+   "h": "09:30",
+   "pron": null,
+   "pronCoupe": {
+    "coupe": {
+     "events": 0
+    }
+   },
+   "res": {
+    "events": 0
+   }
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "09:45",
+   "pron": {
+    "coupe": {
+     "events": 1,
+     "lus": 2,
+     "sansAnalyse": 1
+    },
+    "rec": 9,
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "10:00",
+   "pron": {
+    "coupe": {
+     "inactive": true
+    },
+    "rec": 1,
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "10:15",
+   "pron": {
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "10:30",
+   "pron": {
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "10:45",
+   "pron": {
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "11:00",
+   "pron": {
+    "rec": 0,
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "11:15",
+   "pron": {
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "11:30",
+   "pron": {
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "11:45",
+   "pron": {
+    "res": 0
+   },
+   "pronCoupe": null,
+   "res": null
+  }
+ ],
+ "passages_cron_jour5": [
+  {
+   "analyse": "SA",
+   "err": [],
+   "h": "09:00",
+   "pron": null,
+   "pronCoupe": {
+    "coupe": {
+     "events": 0
+    }
+   },
+   "results": 3
+  },
+  {
+   "analyse": "CL",
+   "err": [],
+   "h": "09:15",
+   "pron": null,
+   "pronCoupe": {
+    "coupe": {
+     "inactive": true
+    }
+   },
+   "results": 0
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "09:30",
+   "pron": {
+    "coupe": {
+     "events": 0
+    },
+    "rec": 0,
+    "res": 8
+   },
+   "pronCoupe": null,
+   "results": 0
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "09:45",
+   "pron": {
+    "coupe": {
+     "events": 0
+    },
+    "res": 0
+   },
+   "pronCoupe": null,
+   "results": 0
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "10:00",
+   "pron": {
+    "coupe": {
+     "inactive": true
+    },
+    "rec": 0,
+    "res": 1
+   },
+   "pronCoupe": null,
+   "results": 0
+  },
+  {
+   "analyse": null,
+   "err": [],
+   "h": "10:15",
+   "pron": {
+    "res": 0
+   },
+   "pronCoupe": null,
+   "results": 0
+  }
+ ],
+ "protocole_et_seuils": {
+  "DEFAULT_CFG": {
+   "fresh": {
+    "allowUnknown": false,
+    "enabled": true,
+    "maxAgeFr": 180,
+    "maxAgePin": 180,
+    "maxFuture": 5,
+    "maxGap": 60
+   },
+   "maxOdds": 8,
+   "method": "prop",
+   "minOdds": 1.3,
+   "minP": 0.2,
+   "thr": 0.02
+  },
+  "FIAB": {
+   "dispersion": 0.05,
+   "ecartMin": 0.08,
+   "haute": 0.6,
+   "minFR": 3,
+   "moyenne": 0.45,
+   "penaliteMax": 2
+  },
+  "FRAICH": {
+   "actuelle": 43200000,
+   "limite": 108000000
+  },
+  "MARCHES": {
+   "1x2": {
+    "actif": true,
+    "issues": [
+     "H",
+     "D",
+     "A"
+    ]
+   },
+   "btts": {
+    "actif": false,
+    "issues": [
+     "Y",
+     "N"
+    ]
+   },
+   "dc": {
+    "actif": false,
+    "issues": [
+     "1X",
+     "12",
+     "X2"
+    ]
+   },
+   "ou25": {
+    "actif": false,
+    "issues": [
+     "O",
+     "U"
+    ]
+   }
+  },
+  "PRONOS_VERSION": "p1.1",
+  "PROTOCOLE": {
+   "biais_meilleure_cote": {
+    "cote_en_retard": "âge de la meilleure cote ≥ âge médian des autres cotes françaises + 30 min",
+    "ecarts": [
+     0.02,
+     0.05
+    ],
+    "regle": "Écart relatif entre la meilleure cote française et la deuxième meilleure : <2 %, 2 à 5 %, ≥5 %. Hypothèse à tester : plus l'écart est grand, plus la meilleure cote est probablement une cote en retard (CLV plus faible, disparition avant la clôture)."
+   },
+   "blocs_temporels": {
+    "exigence": "CLV moyenne > 0 dans au moins 2 blocs sur 3 et aucun bloc dont l'intervalle de confiance est entièrement < 0",
+    "k": 3,
+    "regle": "3 blocs chronologiques d'effectif de journées égal, sans couper une journée"
+   },
+   "calibration": {
+    "bins": [
+     0,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.6,
+     0.8,
+     1
+    ],
+    "bornes_ordonnee": [
+     -0.25,
+     0.25
+    ],
+    "bornes_pente": [
+     0.7,
+     1.3
+    ],
+    "largeur_max_ordonnee": 0.5,
+    "largeur_max_pente": 0.6,
+    "regle": "Acceptable seulement si l'intervalle de confiance de la pente est INCLUS dans les bornes ET celui de l'ordonnée à l'origine aussi, ET si les intervalles sont assez étroits. Sinon : « imprécis » (pas de conclusion). Un intervalle simplement « contenant 1 » ne suffit pas."
+   },
+   "clv_scindee": {
+    "disponibilite": "disponibilité : cote de clôture du même bookmaker / cote prise − 1 ; et part des cas où la meilleure cote française de clôture reste ≥ 98 % de la cote prise",
+    "prix": "qualité du prix : cote prise × probabilité de clôture Pinnacle − 1"
+   },
+   "critere_principal": "CLV moyenne (prix obtenu face à la clôture Pinnacle, marge retirée proportionnellement) de la variante de production",
+   "exploratoire": {
+    "demi_largeur_clv_max": 0.015,
+    "jours_min": 60,
+    "n_min": 300,
+    "precision": "300 propositions est un minimum exploratoire, jamais une preuve : il faut aussi ≥ 60 journées indépendantes et un intervalle de confiance de CLV dont la demi-largeur est ≤ 1,5 point."
+   },
+   "famille_multiple": {
+    "correction": "Holm (contrôle du risque d'erreur global à 5 %)",
+    "exploratoire": "sous-groupes par bookmaker et par championnat : Benjamini-Hochberg, étiquetés exploratoires",
+    "variantes": 6
+   },
+   "gele_le": "2026-12-12",
+   "ic": {
+    "B": 10000,
+    "graine": 20261212,
+    "methode": "bootstrap par grappes (journées), percentiles",
+    "niveau": 0.95
+   },
+   "note": "Ces règles sont fixées avant d'avoir regardé le moindre résultat réel. On ne les ajuste pas après coup ; toute modification doit être datée et justifiée à part.",
+   "robustesse": [
+    "seuil de value relevé à 2,5 % (le seuil ne peut pas être abaissé sous 2 % : les candidates en dessous ne sont pas enregistrées)",
+    "retrait du décile des cotes les plus hautes",
+    "exclusion des cotes françaises vieilles de plus de 60 min au moment de la collecte",
+    "marge retirée par Shin et par la méthode puissance pour la référence de clôture"
+   ],
+   "roi": "affiché avec intervalle de confiance, jamais utilisé comme critère de validation",
+   "statuts": [
+    "Non concluant",
+    "Indices favorables, non démontré",
+    "Critères du protocole remplis (à confirmer sur de nouvelles données)",
+    "Indices défavorables"
+   ],
+   "test": {
+    "B": 20000,
+    "bilateral": true,
+    "exact_si_grappes_max": 14,
+    "nom": "randomisation par inversion de signe des grappes"
+   },
+   "unite": "une proposition = un match, une issue ; grappe = jour UTC du coup d'envoi"
+  },
+  "STATUT": "provisoire"
+ },
+ "reconnaissance_coupes": [
+  [
+   "Copa del Rey",
+   "soccer_spain_copa_del_rey"
+  ],
+  [
+   "EFL Cup",
+   null
+  ],
+  [
+   "Coppa Italia",
+   null
+  ],
+  [
+   "Coupe de France",
+   "soccer_france_coupe_de_france"
+  ],
+  [
+   "DFB-Pokal",
+   null
+  ]
+ ],
+ "reseau": {
+  "appels": {
+   "api.api-ninjas.com/v1/soccermatches": 4,
+   "api.football-data.org/v4/competitions/FL1/matches": 4,
+   "api.the-odds-api.com/v4/sports": 15,
+   "api.the-odds-api.com/v4/sports/soccer_epl/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_france_coupe_de_france/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_france_coupe_de_france/odds/": 1,
+   "api.the-odds-api.com/v4/sports/soccer_france_ligue_one/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_france_ligue_one/odds/": 2,
+   "api.the-odds-api.com/v4/sports/soccer_germany_bundesliga/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_italy_coppa_italia/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_italy_serie_a/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_spain_copa_del_rey/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_spain_copa_del_rey/odds/": 1,
+   "api.the-odds-api.com/v4/sports/soccer_spain_la_liga/events": 3,
+   "api.the-odds-api.com/v4/sports/soccer_uefa_champs_league/events": 3
+  },
+  "credits_odds": 4
+ },
+ "score_90_min": [
+  {
+   "final": "2-1",
+   "ga": 1,
+   "gh": 2,
+   "mode": "regulation"
+  },
+  {
+   "final": "2-1",
+   "ga": 1,
+   "gh": 1,
+   "mode": "extra_time"
+  },
+  {
+   "final": "0-0",
+   "ga": 0,
+   "gh": 0,
+   "mode": "penalties"
+  },
+  null,
+  null,
+  null
+ ],
+ "statistiques": {
+  "bh": [
+   0.025,
+   0.05,
+   0.05,
+   0.2,
+   0.025
+  ],
+  "bilan": {
+   "global": {
+    "brier": 0.601683029451,
+    "ic": {
+     "hi": 0.630752667813,
+     "lo": 0.416956425675,
+     "p": 0.525
+    },
+    "n": 80,
+    "ok": 42,
+    "probMoy": 0.518039546218,
+    "taux": 0.525
+   },
+   "ordreOk": null,
+   "parNiveau": {
+    "faible": {
+     "brier": 0.544584050976,
+     "ic": {
+      "hi": 0.781193468728,
+      "lo": 0.386581499235,
+      "p": 0.6
+     },
+     "n": 20,
+     "ok": 12,
+     "probMoy": 0.536835005954,
+     "taux": 0.6
+    },
+    "modérée": {
+     "brier": 0.618664602955,
+     "ic": {
+      "hi": 0.697676112046,
+      "lo": 0.36142299497,
+      "p": 0.533333333333
+     },
+     "n": 30,
+     "ok": 16,
+     "probMoy": 0.516100505907,
+     "taux": 0.533333333333
+    },
+    "tous": {
+     "brier": 0.601683029451,
+     "ic": {
+      "hi": 0.630752667813,
+      "lo": 0.416956425675,
+      "p": 0.525
+     },
+     "n": 80,
+     "ok": 42,
+     "probMoy": 0.518039546218,
+     "taux": 0.525
+    },
+    "élevée": {
+     "brier": 0.622767441597,
+     "ic": {
+      "hi": 0.63857700503,
+      "lo": 0.302323887954,
+      "p": 0.466666666667
+     },
+     "n": 30,
+     "ok": 14,
+     "probMoy": 0.507448280039,
+     "taux": 0.466666666667
+    }
+   },
+   "provisoire": true,
+   "resolus": 80,
+   "total": 90
+  },
+  "blocs": [
+   [
+    "2026-01-01",
+    "2026-04-20",
+    80
+   ],
+   [
+    "2026-05-01",
+    "2026-08-20",
+    80
+   ],
+   [
+    "2026-09-01",
+    "2026-12-20",
+    80
+   ]
+  ],
+  "calibration": {
+   "G": 240,
+   "f_observee": 0.475,
+   "ic_ordonnee": [
+    -0.440455553446,
+    0.104274640299
+   ],
+   "ic_pente": [
+    0.595995332519,
+    1.47533061847
+   ],
+   "n": 240,
+   "ok": true,
+   "ordonnee": -0.168090456573,
+   "ordonnee_pente1": -0.165169449775,
+   "p_moyenne": 0.511965220209,
+   "pente": 1.03566297549,
+   "se_ordonnee": 0.138260660204,
+   "se_pente": 0.223188430846
+  },
+  "difference": {
+   "G": 240,
+   "diff": -0.00247892529587,
+   "hi": 0.0118033405878,
+   "lo": -0.0168014619109,
+   "nA": 120,
+   "nB": 120
+  },
+  "fiabilite": [
+   {
+    "hi_bin": 0.2,
+    "lo_bin": 0,
+    "n": 0
+   },
+   {
+    "f_observee": 0.25,
+    "hi": 0.421065589942,
+    "hi_bin": 0.3,
+    "lo": 0.132524009185,
+    "lo_bin": 0.2,
+    "n": 32,
+    "p_prevue": 0.25145316291
+   },
+   {
+    "f_observee": 0.263157894737,
+    "hi": 0.420088461875,
+    "hi_bin": 0.4,
+    "lo": 0.149716212548,
+    "lo_bin": 0.3,
+    "n": 38,
+    "p_prevue": 0.353336852464
+   },
+   {
+    "f_observee": 0.428571428571,
+    "hi": 0.59142588856,
+    "hi_bin": 0.5,
+    "lo": 0.279845681772,
+    "lo_bin": 0.4,
+    "n": 35,
+    "p_prevue": 0.458760638463
+   },
+   {
+    "f_observee": 0.421052631579,
+    "hi": 0.550198586044,
+    "hi_bin": 0.6,
+    "lo": 0.301875966828,
+    "lo_bin": 0.5,
+    "n": 57,
+    "p_prevue": 0.551542742188
+   },
+   {
+    "f_observee": 0.730769230769,
+    "hi": 0.816643859011,
+    "hi_bin": 0.8,
+    "lo": 0.623230998045,
+    "lo_bin": 0.6,
+    "n": 78,
+    "p_prevue": 0.691074264005
+   },
+   {
+    "hi_bin": 1,
+    "lo_bin": 0.8,
+    "n": 0
+   }
+  ],
+  "holm": [
+   0.04,
+   0.09,
+   0.09,
+   0.2,
+   0.025
+  ],
+  "moyenne": {
+   "G": 240,
+   "hi": 0.0113880299471,
+   "lo": -0.00307326762457,
+   "mean": 0.00389339006122,
+   "n": 240,
+   "n_eff": 240,
+   "se_grappes": 0.00365235290552,
+   "se_naif": 0.00365235290552
+  },
+  "statut": {
+   "m": {
+    "G": 100,
+    "hi": 0.00927743350825,
+    "lo": -0.0125886753514,
+    "mean": -0.00155533156404,
+    "n": 100,
+    "n_eff": 100,
+    "se_grappes": 0.00567498491994,
+    "se_naif": 0.00567498491994
+   },
+   "raisons": [
+    "100 propositions sur 300 (minimum exploratoire)"
+   ],
+   "statut": "Non concluant"
+  },
+  "test": {
+   "G": 60,
+   "exact": false,
+   "p": 0.525368657836
+  },
+  "test_exact": {
+   "G": 12,
+   "exact": true,
+   "p": 0.7744140625
+  },
+  "verdict": {
+   "raison": "intervalles trop larges (imprécis), même si 1 est dedans",
+   "statut": "Non concluant"
+  },
+  "wilson": [
+   {
+    "hi": 0.277532799863,
+    "k": 0,
+    "lo": 0,
+    "n": 10,
+    "p": 0
+   },
+   {
+    "hi": 0.892208732594,
+    "k": 7,
+    "lo": 0.396778147461,
+    "n": 10,
+    "p": 0.7
+   },
+   {
+    "hi": 0.426946562049,
+    "k": 33,
+    "lo": 0.245631227341,
+    "n": 100,
+    "p": 0.33
+   }
+  ]
+ },
+ "version_retenue": {
+  "correction_avant_match": 2,
+  "toutes_apres": 1
+ }
+}

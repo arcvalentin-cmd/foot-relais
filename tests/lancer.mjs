@@ -1,0 +1,285 @@
+// TESTS DE RÉGRESSION de Pronos IA et du relais. Une seule commande :
+//     node tests/lancer.mjs                      → compare à la photo de référence (tests/reference.json)
+//     node tests/lancer.mjs --nouvelle-reference → refait la photo (uniquement après un changement VOULU et vérifié)
+// Aucun appel réseau réel, aucun crédit, aucune écriture hors de la mémoire du test. Le code du relais n'est pas modifié :
+// il est chargé tel quel (worker.js, lib.js, pronos.js, pronos-store.js, contexte.js, stats.js) et le site (index.html du dépôt Plaisir) est relu.
+import {readFileSync, writeFileSync, existsSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {fileURLToPath} from "node:url";
+import {dirname, join} from "node:path";
+import vm from "node:vm";
+import {installer, H, avancer, fauxKV, fauxReseau, normaliser, differences} from "./outils.mjs";
+import {T0, L1, routeur} from "./temoins.mjs";
+
+const ICI = dirname(fileURLToPath(import.meta.url)), RACINE = join(ICI,".."), REF = join(ICI,"reference.json");
+const SITE = process.env.PLAISIR || join(RACINE,"..","plaisir","index.html");
+const MAJ = process.argv.includes("--nouvelle-reference");
+
+installer(T0);
+const NET = fauxReseau(routeur);
+const W = (await import("../worker.js")).default;
+const lib = await import("../lib.js"), PR = await import("../pronos.js"), PS = await import("../pronos-store.js"), ST = await import("../stats.js"), CX = await import("../contexte.js");
+
+/* ---------- petits outils ---------- */
+const OK = [], KO = [], PHOTO = {};
+function verif(nom,cond,detail){ if (cond) OK.push(nom); else KO.push(nom + (detail ? " — " + detail : "")); }
+const ORIGIN = "https://arcvalentin-cmd.github.io";
+const KV = fauxKV();
+const env = {FOOT:KV,ODDS_KEY:"cle-odds",FD_KEY:"cle-fd",NINJAS_KEY:"cle-ninjas",APP_TOKEN:"jeton-admin",PRONOS_TOKEN:"jeton-pronos"};
+await KV.put("credits",JSON.stringify({rem:480,t:T0 - 3600e3}));
+async function api(path,{methode,jeton,corps,origine}={}){
+  const r = await W.fetch(new Request("https://relais.test" + path,{method:methode || "GET",headers:Object.assign({Origin:origine || ORIGIN,"X-Token":jeton || ""},corps ? {"Content-Type":"application/json"} : {}),body:corps ? JSON.stringify(corps) : undefined}),env);
+  let j = null; try { j = await r.json(); } catch(e) {}
+  return {s:r.status,j};
+}
+const lirePronos = p => api(p,{jeton:env.PRONOS_TOKEN});
+async function tick(){ const w = []; await W.scheduled({},env,{waitUntil:p => w.push(p)}); await Promise.all(w); return JSON.parse(KV.M.get("lastTick").v); }
+const Q = 15*60e3, sommeP = p => p.H + p.D + p.A;
+
+/* =========================================================================
+   1. EMPREINTE DU MOTEUR VALUE (doit rester identique à l'octet près)
+   ========================================================================= */
+const hash = s => createHash("sha256").update(s).digest("hex").slice(0,16);
+const srcW = readFileSync(join(RACINE,"worker.js"),"utf8"), morceaux = {};
+{ let nom = null, buf = [];
+  const fin = () => { if (nom) morceaux[nom] = (morceaux[nom] || "") + buf.join("\n"); };
+  for (const l of srcW.split("\n")) {
+    const m = /^(?:async function|function|const|let)\s+([A-Za-z_$][\w$]*)/.exec(l);
+    if (m || /^(export default|\/\*)/.test(l)) { fin(); nom = m ? m[1] : null; buf = []; }
+    buf.push(l);
+  }
+  fin(); }
+const MOTEUR = ["LG","FR","BK","OD","W_MODEL","getJSON","fd","META_FIELDS","compact","addEntry","putSuivi","getCfg","r4","candMeta","addCand","setCredits","creditGuard",
+  "analyse","STOP","toks","pm","sim","nsim","findTeam","fit","pois","predict","freshInfo","cmpInfo","decide","evalEv","modelFor","analyseLeague","closing","results","liveTask"];
+PHOTO.empreinte_moteur_value = {"lib.js":hash(readFileSync(join(RACINE,"lib.js"),"utf8"))};
+MOTEUR.forEach(n => { PHOTO.empreinte_moteur_value["worker.js:" + n] = morceaux[n] ? hash(morceaux[n]) : "ABSENT"; });
+verif("Empreinte du moteur Value : toutes les fonctions retrouvées dans worker.js",MOTEUR.every(n => morceaux[n]),MOTEUR.filter(n => !morceaux[n]).join(", "));
+PHOTO.protocole_et_seuils = {FIAB:PR.FIAB,FRAICH:PR.FRAICH,PRONOS_VERSION:PR.PRONOS_VERSION,STATUT:PR.STATUT_FIABILITE,MARCHES:Object.fromEntries(Object.entries(PR.MARCHES).map(([k,v]) => [k,{actif:v.actif,issues:v.issues}])),PROTOCOLE:ST.PROTOCOLE,DEFAULT_CFG:lib.DEFAULT_CFG};
+
+/* ---------- indépendance des modules (lecture du code) ---------- */
+const imports = f => [...readFileSync(join(RACINE,f),"utf8").matchAll(/^import .* from "(.+)";/gm)].map(m => m[1]).sort();
+verif("Pronos IA indépendant du moteur Value : pronos-store.js n'importe que contexte.js et pronos.js",JSON.stringify(imports("pronos-store.js")) === JSON.stringify(["./contexte.js","./pronos.js"]),imports("pronos-store.js").join(", "));
+verif("pronos.js, contexte.js, stats.js et lib.js n'importent rien",["pronos.js","contexte.js","stats.js","lib.js"].every(f => !imports(f).length));
+verif("Aucune route de suppression dans le relais (hors « mes paris » du moteur Value)",(srcW.match(/FOOT\.delete\(/g) || []).length === 1 && !/FOOT\.delete/.test(readFileSync(join(RACINE,"pronos-store.js"),"utf8")));
+
+/* =========================================================================
+   2. FONCTIONS DE CALCUL, cas par cas
+   ========================================================================= */
+const COTES = [[1.30,6.20,10.5],[2.45,3.40,2.95],[1.95,3.60,4.00],[2.10,3.40,3.70],[3.0,3.0,3.0],[1.01,25,40],[2.9,3.1,2.6],[1.5,4,7.5]];
+PHOTO.marge = COTES.map(o => { const r = {}; lib.METHODS.forEach(m => { const d = lib.devig({H:o[0],D:o[1],A:o[2]},m); r[m] = d.ok ? {p:d.p,marge:d.margin} : {refus:d.reason}; }); return {cotes:o,r}; });
+PHOTO.marge_refus = [{H:1,D:3,A:3},{H:"2",D:3,A:3},{H:2.5,D:3.5,A:4.5},null,{H:1.05,D:1.5,A:1.6}].map(o => lib.devig(o,"prop").reason || "accepté");
+PHOTO.marge.forEach(x => lib.METHODS.forEach(m => { const r = x.r[m]; if (r.p) verif("Marge retirée (" + m + ", cotes " + x.cotes.join("/") + ") : probabilités = 100 %",Math.abs(sommeP(r.p) - 1) < 1e-9); }));
+{ const now = T0, pin = {ts:now - 10*60e3,src:"marché"};
+  PHOTO.fraicheur_cotes = [["fraîches",{ts:now - 20*60e3,src:"marché"}],["vieille de 4 h",{ts:now - 240*60e3,src:"marché"}],["inconnue",{ts:null,src:null}],["dans le futur",{ts:now + 20*60e3,src:"marché"}],["écart de 2 h avec Pinnacle",{ts:now - 130*60e3,src:"bookmaker"}]]
+    .map(([n,fr]) => { const c = lib.checkFresh(now,pin,fr,lib.mergeCfg(null)); return {cas:n,ok:c.ok,statut:c.status,raisons:c.reasons}; }); }
+PHOTO.fraicheur_pronos = [0,1,12*3600e3,12*3600e3 + 1,30*3600e3,30*3600e3 + 1,-5].map(a => ({age_ms:a,niveau:PR.fraicheur(a < 0 ? T0 + 5 : T0 - a,T0).niveau}));
+PHOTO.score_90_min = [
+  {status:"final",decided_in:"regulation",home_score:2,away_score:1,period_scores:{home:[1,1],away:[1,0]}},
+  {status:"final",decided_in:"extra_time",home_score:2,away_score:1,period_scores:{home:[1,0,1,0],away:[0,1,0,0]}},
+  {status:"final",decided_in:"penalties",home_score:0,away_score:0,period_scores:{home:[0,0,0,0],away:[0,0,0,0]}},
+  {status:"final",decided_in:"regulation",home_score:3,away_score:1,period_scores:{home:[1,1],away:[0,1]}},
+  {status:"live",decided_in:"regulation",home_score:1,away_score:0,period_scores:{home:[1],away:[0]}},
+  {status:"final",decided_in:"inconnu",home_score:1,away_score:0,period_scores:{home:[1,0],away:[0,0]}}
+].map(x => PS.score90Ninjas(x));
+verif("Coupe : score incohérent dans la source → refusé (rien n'est écrit)",PHOTO.score_90_min[3] === null);
+verif("Coupe : prolongations → seul le score à 90 min compte (1-1 → nul)",PHOTO.score_90_min[1] && PHOTO.score_90_min[1].gh === 1 && PHOTO.score_90_min[1].ga === 1);
+{ const SP = [{key:"soccer_spain_copa_del_rey",title:"Copa del Rey - Spain",active:true},{key:"soccer_england_efl_cup",title:"EFL Cup",active:false},{key:"soccer_france_coupe_de_france",title:"Coupe de France",active:true}];
+  PHOTO.reconnaissance_coupes = PS.COUPES.map(c => [c[1],PS.cleCoupe(SP,c[2])]); }
+{ const vs = [{ver:1,t:T0 - 5e6},{ver:2,t:T0 - 1e6},{ver:3,t:T0 + 1e6}];
+  PHOTO.version_retenue = {correction_avant_match:PR.versionRetenue(vs,new Date(T0).toISOString()).ver,toutes_apres:PR.versionRetenue([{ver:1,t:T0 + 1},{ver:2,t:T0 + 2}],new Date(T0).toISOString()).ver}; }
+verif("Une correction faite après le coup d'envoi n'est jamais retenue",PHOTO.version_retenue.correction_avant_match === 2);
+// contexte (forme, classement)
+{ const ms = [], tms = {1:{names:["A FC","A"]},2:{names:["B FC","B"]},3:{names:["C FC","C"]}};
+  [[1,2,2,0],[2,3,1,1],[3,1,0,3],[1,3,1,2],[2,1,0,0],[3,2,2,2],[1,2,4,1]].forEach((m,i) => ms.push({h:m[0],a:m[1],gh:m[2],ga:m[3],t:T0 - (10 - i)*864e5,sw:1}));
+  const tab = CX.tableau(ms,tms);
+  PHOTO.contexte_calcul = {classement:tab.lignes.map(l => [l.id,l.pts,l.gf,l.ga,l.rang]),forme1:CX.forme(ms,1),forme2:CX.forme(ms,2),forme3:CX.forme(ms,3),equipe1:CX.contexteEquipe(ms,tab,1)}; }
+// statistiques (données simulées reproductibles)
+{ const r = ST.rng(42), obs = [], cal = [];
+  for (let i = 0; i < 240; i++) { const g = "2026-" + String(1 + (i % 12)).padStart(2,"0") + "-" + String(1 + Math.floor(i/12)).padStart(2,"0"); obs.push({x:(r() - 0.47)*0.2,g}); const p = 0.2 + 0.6*r(); cal.push({p,y:r() < p ? 1 : 0,g}); }
+  const P2 = {niveau:0.95,B:2000,graine:20261212};
+  const c = ST.calibration(cal);
+  PHOTO.statistiques = {moyenne:ST.moyenneGrappes(obs,P2),test:ST.testSigne(obs.slice(0,60),{B:4000,exact_si_grappes_max:14}),test_exact:ST.testSigne(obs.slice(0,12).map((o,i) => ({x:o.x,g:"j" + i})),{B:100,exact_si_grappes_max:14}),
+    difference:ST.diffGrappes(obs.slice(0,120),obs.slice(120),P2),wilson:[ST.wilson(0,10),ST.wilson(7,10),ST.wilson(33,100)],holm:ST.holm([0.01,0.04,0.03,0.2,0.005]),bh:ST.benjaminiHochberg([0.01,0.04,0.03,0.2,0.005]),
+    calibration:c,verdict:ST.verdictCalibration(c),fiabilite:ST.fiabilite(cal),blocs:ST.blocs(obs).map(b => [b.du,b.au,b.obs.length]),statut:ST.statutPrincipal(obs.slice(0,100),0.5),
+    bilan:PR.bilan(cal.slice(0,90).map((o,i) => ({niveau:PR.NIVEAUX[i % 3],pick:"H",p:[o.p,(1 - o.p)/2,(1 - o.p)/2],res:i % 9 === 0 ? null : (o.y ? "H" : (i % 2 ? "D" : "A"))})))}; }
+
+/* =========================================================================
+   3. SCÉNARIO COMPLET : 3 heures de fonctionnement du relais (cron toutes les 15 min)
+   ========================================================================= */
+const ticks1 = [];
+for (let i = 0; i < 12; i++) { const L = await tick(); ticks1.push({h:new Date(H.t).toISOString().slice(11,16),analyse:L.analyse || null,res:L.res || null,pron:L.pron || null,pronCoupe:L.pronCoupe || null,err:[L.errAna,L.errPron,L.errClose,L.errLive,L.errRes].filter(Boolean)}); avancer(Q); }
+PHOTO.passages_cron_jour1 = ticks1;
+verif("Cron : aucune erreur pendant 12 passages",ticks1.every(t => !t.err.length),JSON.stringify(ticks1.filter(t => t.err.length)));
+const tApres = H.t;
+
+// --- moteur Value : propositions, candidats, instantané
+const jv = k => JSON.parse(KV.M.get(k).v);
+PHOTO.moteur_value = {
+  journal:Object.keys(KV.copie("j:")).map(k => { const j = jv(k); return {id:j.id,pari:j.pari,cote:j.cote,bk:j.bookmaker,value:j.value,p:j.p_finale,conf:j.confiance,modele:j.modele,fraicheur:j.fraicheur}; }),
+  candidats:Object.keys(KV.copie("c:")).map(k => { const c = jv(k); return {id:c.id,var:c.var,oa:c.oa,ba:c.ba,of:c.of,bf:c.bf,p:c.p,v:c.v}; }),
+  decisions:jv("snap:FL1").events.map(x => ({id:x.e.id,cons:x.a.cons,ref:x.a.refName,nFR:x.a.play.length,pr:x.pr ? {H:x.pr.H,D:x.pr.D,A:x.pr.A} : null,non:x.d.no || null,refus:x.d.refus || null,best:x.d.best ? {k:x.d.best.k,o:x.d.best.o,vf:x.d.best.vf} : null}))
+};
+verif("Moteur Value : la value fraîche de Winamax (Nice – Lens) est proposée",PHOTO.moteur_value.journal.some(j => j.id === "fl1-nic-lens|H" && j.bk === "Winamax"));
+verif("Moteur Value : la value à cote périmée (Lille – Rennes) est refusée pour fraîcheur",PHOTO.moteur_value.decisions.some(d => d.id === "fl1-losc-ren" && d.refus === "fraicheur") && !PHOTO.moteur_value.journal.some(j => j.id.startsWith("fl1-losc-ren")));
+verif("Moteur Value : pas de Pinnacle → aucune proposition",PHOTO.moteur_value.decisions.some(d => d.id === "fl1-lens-bre" && d.non) && !PHOTO.moteur_value.journal.some(j => j.id.startsWith("fl1-lens-bre")));
+
+// --- Pronos IA : écran Pronostics
+const up = await lirePronos("/api/pronos");
+verif("Écran Pronostics : lecture avec le code Pronos IA",up.s === 200,"statut " + up.s);
+PHOTO.ecran_pronostics = {upcoming:up.j.upcoming.map(p => { const c = Object.assign({},p); delete c.raisons; return Object.assign(c,{raisons:p.raisons}); }),sansCotes:up.j.sansCotes,credits:up.j.credits,verif:up.j.verif};
+for (const p of up.j.upcoming) {
+  verif("Pronostic " + p.id + " : probabilités = 100 %",Math.abs(p.p.H + p.p.D + p.p.A - 1) < 3e-4,JSON.stringify(p.p));
+  verif("Pronostic " + p.id + " : l'issue choisie est la plus probable",["H","D","A"].every(k => p.p[p.pick] >= p.p[k]));
+  verif("Pronostic " + p.id + " : cote réelle d'un bookmaker français",["H","D","A"].every(k => p.best[k].o > 1 && ["Betclic","Winamax","Unibet","NetBet","PMU"].includes(p.best[k].bk)),JSON.stringify(p.best));
+  verif("Pronostic " + p.id + " : niveau de fiabilité valide",PR.NIVEAUX.includes(p.niveau));
+}
+const ids = up.j.upcoming.map(p => p.id);
+verif("Écran Pronostics : matchs hors 72 h, déjà commencés ou sans bookmaker français absents",!ids.some(i => ["fl1-nan-om","fl1-ol-psg","fl1-pin-seul","cdf-lens-aub"].includes(i)),ids.join(", "));
+verif("Écran Pronostics : coupe sans cotes françaises listée « sans cotes »",up.j.sansCotes.some(x => x.h === "RC Lens" && x.a === "Aubagne"));
+const niv = Object.fromEntries(up.j.upcoming.map(p => [p.id,p.niveau]));
+verif("Fiabilité : grand favori bien coté → « élevée »",niv["fl1-psg-nan"] === "élevée",niv["fl1-psg-nan"]);
+verif("Fiabilité : match serré → plafonné à « faible »",niv["fl1-om-ol"] === "faible",niv["fl1-om-ol"]);
+verif("Fiabilité : 2 bookmakers seulement → pénalité signalée",up.j.upcoming.find(p => p.id === "fl1-ren-nic").raisons.some(r => /moins de 3 bookmakers/.test(r)));
+verif("Fiabilité : désaccord des bookmakers → pénalité signalée",up.j.upcoming.find(p => p.id === "fl1-asm-losc").raisons.some(r => /pas d’accord/.test(r)));
+verif("Fiabilité : sans Pinnacle → pénalité signalée",up.j.upcoming.find(p => p.id === "fl1-lens-bre").raisons.some(r => /pas de cote Pinnacle/.test(r)));
+
+// --- contexte
+const ctx = await lirePronos("/api/pronos/contexte");
+PHOTO.contexte = ctx.j;
+verif("Contexte : forme V/N/D présente pour les matchs de Ligue 1",ctx.j.matchs["fl1-psg-nan"] && ctx.j.matchs["fl1-psg-nan"].h.f.length === 5);
+verif("Contexte coupe : forme reprise du championnat pour le PSG, rien pour Le Mans",ctx.j.matchs["cdf-psg-lemans"] && ctx.j.matchs["cdf-psg-lemans"].h && ctx.j.matchs["cdf-psg-lemans"].a === null);
+
+// --- historique : enregistrements
+const hist1 = await lirePronos("/api/pronos/history");
+const enreg = hist1.j.records.map(r => r.id).sort();
+PHOTO.enregistres_jour1 = enreg;
+verif("Historique : les 8 matchs de L1 valides et les 2 coupes avec cotes sont enregistrés",JSON.stringify(enreg) === JSON.stringify(["cdf-psg-lemans","cdr-rm-tal","fl1-asm-losc","fl1-bre-asm","fl1-lens-bre","fl1-nic-lens","fl1-losc-ren","fl1-om-ol","fl1-psg-nan","fl1-ren-nic"].sort()),enreg.join(", "));
+verif("Historique : match à moins de 30 min du coup d'envoi jamais enregistré",!enreg.includes("fl1-nic-losc"));
+verif("Historique : statut « provisoire » écrit dans chaque pronostic",Object.keys(KV.copie("pr:")).every(k => JSON.parse(KV.M.get(k).v).statutFiabilite === "provisoire"));
+const v1Avant = KV.copie("pr:");
+
+// --- immuabilité
+{ const n0 = KV.ecritures.length, r = await api("/api/run?task=pronos-record",{methode:"POST",jeton:env.APP_TOKEN});
+  verif("Immuabilité : un 2e enregistrement ne réécrit rien",r.j && r.j.recorded === 0 && !KV.ecritures.slice(n0).some(k => k.startsWith("pr:")),JSON.stringify(r.j)); }
+{ const a = await api("/api/pronos/version",{methode:"POST",jeton:env.APP_TOKEN,corps:{id:"fl1-bre-asm",changes:{niveau:"modérée"},raison:"test : correction avant le match"}});
+  const b = await api("/api/pronos/version",{methode:"POST",jeton:env.APP_TOKEN,corps:{id:"fl1-bre-asm",changes:{niveau:"élevée"}}});
+  const c = await api("/api/pronos/version",{methode:"POST",jeton:env.APP_TOKEN,corps:{id:"fl1-bre-asm",changes:{ko:"2027-01-01"},raison:"test : champ interdit"}});
+  const d = await api("/api/pronos/version",{methode:"POST",jeton:env.PRONOS_TOKEN,corps:{id:"fl1-bre-asm",changes:{niveau:"faible"},raison:"test : jeton lecture seule"}});
+  PHOTO.corrections = [a,b,c,d].map(x => [x.s,x.j]);
+  verif("Correction : crée une version 2, la version 1 reste intacte",a.j && a.j.ver === 2 && KV.M.get("pr:1x2:fl1-bre-asm:v1").v === v1Avant["pr:1x2:fl1-bre-asm:v1"]);
+  verif("Correction : refusée sans raison, sur un champ interdit, ou avec le code Pronos IA",b.s === 400 && c.s === 400 && d.s === 405,[b.s,c.s,d.s].join("/")); }
+
+// --- accès
+{ const t = [
+    ["code Pronos IA → journal du moteur Value",await api("/api/journal",{jeton:env.PRONOS_TOKEN}),403],
+    ["code admin → lecture des pronostics (code distinct exigé)",await api("/api/pronos",{jeton:env.APP_TOKEN}),403],
+    ["mauvais code",await api("/api/pronos",{jeton:"faux"}),401],
+    ["autre site (origine)",await api("/api/pronos",{jeton:env.PRONOS_TOKEN,origine:"https://pirate.test"}),403],
+    ["code Pronos IA → suppression",await api("/api/pronos/history",{jeton:env.PRONOS_TOKEN,methode:"DELETE"}),405],
+    ["code Pronos IA → lancement de tâche",await api("/api/run?task=pronos-record",{jeton:env.PRONOS_TOKEN,methode:"POST"}),403]];
+  t.forEach(([n,r,att]) => verif("Accès refusé : " + n,r.s === att,"statut " + r.s + " au lieu de " + att));
+  PHOTO.acces = t.map(([n,r]) => [n,r.s]); }
+
+// --- collecte manuelle (bouton « Collecter les cotes maintenant ») et garde-fous
+{ const P = (q) => api("/api/pronos/actualiser?" + q,{methode:"POST",jeton:env.PRONOS_TOKEN}), journalColl = [];
+  const c0 = NET.credits;
+  const d1 = await P("etape=debut"); journalColl.push(["début",d1.s,d1.j && (d1.j.refus || "ok")]);
+  for (const [code] of (d1.j.ligues || [])) { const r = await P("etape=x&code=" + code); journalColl.push([code,r.s,r.j && r.j.ok ? JSON.stringify(r.j.res) : r.j && r.j.erreur]); }
+  const f1 = await P("etape=fin"); journalColl.push(["fin",f1.s,f1.j && f1.j.enregistres]);
+  const d2 = await P("etape=debut"); journalColl.push(["relance immédiate",d2.s,d2.j.refus]);
+  avancer(31*60e3); const d3 = await P("etape=debut"); journalColl.push(["2e collecte (+31 min)",d3.s,d3.j.refus || "ok"]);
+  avancer(31*60e3); const d4 = await P("etape=debut"); journalColl.push(["3e collecte (+31 min)",d4.s,d4.j.refus || "ok"]);
+  avancer(31*60e3); const d5 = await P("etape=debut"); journalColl.push(["4e collecte du jour",d5.s,d5.j.refus || "ok"]);
+  avancer(16*60e3); const f2 = await P("etape=fin"); journalColl.push(["fin hors délai",f2.s,f2.j.refus]);
+  const cr = KV.M.get("credits").v; await KV.put("credits",JSON.stringify({rem:40,t:H.t})); avancer(24*3600e3);
+  const d6 = await P("etape=debut"); journalColl.push(["crédits bas (40)",d6.s,d6.j.refus]); await KV.put("credits",cr);
+  PHOTO.collecte_manuelle = {etapes:journalColl,credits_depenses:NET.credits - c0};
+  verif("Collecte manuelle : fonctionne de bout en bout",d1.j.ok && f1.j.ok);
+  verif("Collecte manuelle : 30 min minimum entre deux lancements",d2.j.refus === "attente");
+  verif("Collecte manuelle : 3 lancements par jour maximum",d3.j.ok && d4.j.ok && d5.j.refus === "quota",[d3.j.refus,d4.j.refus,d5.j.refus].join("/"));
+  verif("Collecte manuelle : bloquée si moins de 50 crédits",d6.j.refus === "credits");
+  verif("Collecte manuelle : étape finale refusée hors délai",f2.s === 403);
+  verif("Collecte manuelle : les pronostics déjà enregistrés ne changent pas",Object.keys(v1Avant).every(k => KV.M.get(k).v === v1Avant[k])); }
+
+/* =========================================================================
+   4. QUATRE JOURS PLUS TARD : résultats
+   ========================================================================= */
+H.t = T0 + 4*864e5;
+{ const a = await api("/api/pronos/version",{methode:"POST",jeton:env.APP_TOKEN,corps:{id:"fl1-psg-nan",changes:{pick:"A"},raison:"test : correction après le match"}});
+  verif("Correction après le match : enregistrée comme version 2",a.j && a.j.ver === 2); }
+const nEcr = KV.ecritures.length, ticks2 = [];
+for (let i = 0; i < 6; i++) { const L = await tick(); ticks2.push({h:new Date(H.t).toISOString().slice(11,16),analyse:L.analyse || null,pron:L.pron || null,pronCoupe:L.pronCoupe || null,results:L.results,err:[L.errAna,L.errPron,L.errClose,L.errLive,L.errRes].filter(Boolean)}); avancer(Q); }
+PHOTO.passages_cron_jour5 = ticks2;
+verif("Cron (jour 5) : aucune erreur",ticks2.every(t => !t.err.length),JSON.stringify(ticks2.filter(t => t.err.length)));
+{ const autorise = /^(pr:|pres:|plog:|pconf:|lastrec$|pact$|pcq$|snap:|h:|credits$|queue$|lastTick$|res:|s:|lastres$|live$|fsamples$|rawsample$|c:|j:|migrated$)/;
+  const hors = KV.ecritures.slice(nEcr).filter(k => !autorise.test(k));
+  verif("Stockage : aucune écriture dans une clé inattendue",!hors.length,hors.join(", ")); }
+verif("Stockage : aucune suppression de pronostic ni de résultat",!KV.suppressions.some(k => /^(pr|pres):/.test(k)));
+verif("Immuabilité : toutes les versions 1 sont restées identiques à l'octet près",Object.keys(v1Avant).every(k => KV.M.get(k).v === v1Avant[k]));
+const hist = await lirePronos("/api/pronos/history");
+PHOTO.historique = {records:hist.j.records,res:hist.j.res};
+const resIds = Object.keys(hist.j.res).sort();
+verif("Résultats : tous les matchs de L1 et la coupe cohérente sont résolus",JSON.stringify(resIds) === JSON.stringify(["cdf-psg-lemans","fl1-asm-losc","fl1-bre-asm","fl1-lens-bre","fl1-nic-lens","fl1-losc-ren","fl1-om-ol","fl1-psg-nan","fl1-ren-nic"].sort()),resIds.join(", "));
+verif("Résultats : coupe aux tirs au but → nul à 90 min",hist.j.res["cdf-psg-lemans"] && hist.j.res["cdf-psg-lemans"].k === "D");
+verif("Résultats : coupe à score incohérent → reste en attente",!hist.j.res["cdr-rm-tal"]);
+{ const psg = hist.j.records.find(r => r.id === "fl1-psg-nan"), bre = hist.j.records.find(r => r.id === "fl1-bre-asm");
+  verif("Historique : la correction faite après le match n'est pas retenue (avis initial conservé)",psg.ver === 1 && psg.pick === "H" && psg.nver === 2,JSON.stringify([psg.ver,psg.pick,psg.nver]));
+  verif("Historique : la correction faite avant le match est retenue",bre.ver === 2); }
+const audit = await lirePronos("/api/pronos/audit");
+PHOTO.audit = {ok:audit.j.ok,anomalies:audit.j.anomalies,informations:audit.j.informations,pronostics:audit.j.pronostics,resultats:audit.j.resultats};
+verif("Audit : aucune anomalie (doublon, version manquante, chevauchement)",audit.j.ok === true,JSON.stringify(audit.j.anomalies));
+{ const jr = await api("/api/journal",{jeton:env.APP_TOKEN});
+  PHOTO.moteur_value_suivi = jr.j.suivi; }
+
+/* =========================================================================
+   5. LE SITE (index.html du dépôt Plaisir) calcule-t-il comme le relais ?
+   ========================================================================= */
+if (existsSync(SITE)) {
+  const html = readFileSync(SITE,"utf8"), a = html.indexOf("function wilson("), z = html.indexOf("var $=");
+  const nivl = /NIVL=(\{[^}]*\});/.exec(html), fr = /^function fraich\(p\)\{.*\}$/m.exec(html);
+  verif("Site : fonctions de bilan retrouvées dans index.html",a > 0 && z > a && nivl && fr);
+  const sb = {K3:["H","D","A"],Date,DATA:{up:{fraich:PR.FRAICH}}};
+  vm.runInNewContext(html.slice(a,z) + "\nvar NIVL=" + nivl[1] + ";\n" + fr[0],sb);
+  const R = hist.j.records.filter(r => r.m === "1x2"), items = R.map(r => ({niveau:sb.NIVL[r.nv],pick:r.pick,p:r.p,res:hist.j.res[r.id] ? hist.j.res[r.id].k : null}));
+  const bSite = JSON.parse(JSON.stringify(sb.bilan(items))), bRelais = JSON.parse(JSON.stringify(PR.bilan(items)));
+  PHOTO.bilan_affiche = bSite;
+  verif("Site : le taux de réussite, le Brier et les intervalles affichés = ceux du relais",!differences(normaliser(bRelais),normaliser(bSite)).length);
+  const fs = [0,12*3600e3,12*3600e3 + 1,30*3600e3,30*3600e3 + 1].map(x => sb.fraich({st:H.t - x}).n), fb = [0,12*3600e3,12*3600e3 + 1,30*3600e3,30*3600e3 + 1].map(x => PR.fraicheur(H.t - x,H.t).niveau);
+  verif("Site : l'état des cotes (actuelle / ancienne / périmée) = celui du relais",JSON.stringify(fs) === JSON.stringify(fb),fs + " ≠ " + fb);
+  verif("Site : un seul taux de réussite, championnats et coupes mélangés",R.some(r => /^X/.test(r.lc)) && bSite.global.n === items.filter(i => i.res).length);
+} else KO.push("Site introuvable (" + SITE + ") : vérifications du site non faites");
+
+/* =========================================================================
+   6. RÉSEAU ET CRÉDITS
+   ========================================================================= */
+PHOTO.reseau = {credits_odds:NET.credits,appels:NET.appels.reduce((o,x) => { o[x] = (o[x] || 0) + 1; return o; },{})};
+verif("Réseau : aucun appel non prévu (aucun accès réel à Internet)",!NET.imprevus.length,NET.imprevus.slice(0,5).join(" | "));
+verif("Crédits : seuls des appels « cotes 1N2 » consomment des crédits",Object.keys(PHOTO.reseau.appels).filter(k => /\/odds/.test(k)).every(k => /^api\.the-odds-api\.com\/v4\/sports\/[^/]+\/odds\/$/.test(k)));
+
+/* =========================================================================
+   7. COMPARAISON AVEC LA PHOTO DE RÉFÉRENCE
+   ========================================================================= */
+const photo = normaliser(PHOTO);
+let diffs = [];
+if (MAJ || !existsSync(REF)) {
+  writeFileSync(REF,JSON.stringify(photo,null,1) + "\n");
+  console.log(MAJ ? "Nouvelle photo de référence enregistrée." : "Aucune référence : photo de référence créée (tests/reference.json).");
+} else {
+  const ref = JSON.parse(readFileSync(REF,"utf8"));
+  for (const s of [...new Set(Object.keys(ref).concat(Object.keys(photo)))]) {
+    const d = differences(ref[s],photo[s],s);
+    if (d.length) diffs.push([s,d]);
+  }
+  verif("Photo de référence : résultats identiques à la version validée",!diffs.length,diffs.map(d => d[0]).join(", "));
+}
+
+/* ---------- compte rendu ---------- */
+console.log("\n=== Tests de régression Pronos IA / relais ===");
+console.log(OK.length + " vérifications réussies, " + KO.length + " échec(s).");
+if (KO.length) { console.log("\nÉCHECS :"); KO.forEach(x => console.log("  ✗ " + x)); }
+if (diffs.length) {
+  console.log("\nCe qui a changé par rapport à la référence :");
+  diffs.forEach(([s,d]) => { console.log("  • " + s + (s === "empreinte_moteur_value" ? "   ← LE MOTEUR VALUE A ÉTÉ MODIFIÉ" : "")); d.slice(0,8).forEach(x => console.log("      " + x.chemin + " : " + JSON.stringify(x.avant) + " → " + JSON.stringify(x.maintenant))); if (d.length > 8) console.log("      … (" + (d.length - 8) + " autres)"); });
+}
+if (process.argv.includes("--detail")) OK.forEach(x => console.log("  ✓ " + x));
+process.exit(KO.length ? 1 : 0);
