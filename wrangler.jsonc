@@ -2,6 +2,9 @@
   "name": "foot-relais",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
-  "kv_namespaces": [{ "binding": "FOOT" }],
+  // Base existante du relais (historique, cotes, journal). Identifiant obligatoire : sans lui, un déploiement créerait une base VIDE.
+  "kv_namespaces": [{ "binding": "FOOT", "id": "d75ba304fe5243d19e75d6e25828719c" }],
+  // Garde les variables réglées dans le tableau de bord Cloudflare (les secrets, eux, ne sont jamais effacés par un déploiement).
+  "keep_vars": true,
   "triggers": { "crons": ["*/15 * * * *"] }
 }
