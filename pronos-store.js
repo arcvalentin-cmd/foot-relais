@@ -4,7 +4,7 @@
 //   pr:<marché>:<id>:v<n>  pronostic figé. v1 = avis initial. Une correction crée v2, v3… (jamais d'écrasement).
 //   pres:<id>              résultat réel du match (score), écrit une seule fois.
 // D = dépendances fournies par le relais : {LG, HORIZON, fd, nsim}.
-import {contexteMatch} from "./contexte.js";
+import {contexteMatch, contexteEquipe, tableau} from "./contexte.js";
 import {pronostiquer, enregistrement, metaPron, cleStockage, lireCle, versionRetenue, issue, issueMarche, fraicheur, FRAICH, MARCHES, NIVEAUX, PRONOS_VERSION, FIAB, STATUT_FIABILITE} from "./pronos.js";
 
 const MAX_PAR_PASSE = 12, DELAI_MAX = 7*864e5, DELAI_RES = 100*60e3;     // DELAI_MAX : au-delà de 7 jours sans résultat on ne réessaie plus (match reporté…), signalé par l'audit ; DELAI_RES : 1re recherche du résultat 100 min après le coup d'envoi (la source ne renvoie que les matchs « terminés »), puis à chaque passage
@@ -409,13 +409,29 @@ export async function routePronos(p,url,request,env,D,json,lectureSeule){
   }
   if (p === "/api/pronos/contexte") {         // INFORMATION D'AFFICHAGE : forme, buts, classement. Lecture seule, déjà stocké, aucun appel externe ; n'influence ni pronostic ni statistique
     const now = Date.now(), out = {}; let t = 0;
+    const caches = [];
     for (const l of D.LG) {
       if (l[0] === "CL") continue;            // pas de classement de championnat en coupe d'Europe
-      const [s,c] = await Promise.all([kget(env,"snap:" + l[0],null),kget(env,"res:" + l[0],null)]); if (!s || !Array.isArray(s.events) || !c) continue;
+      const [s,c] = await Promise.all([kget(env,"snap:" + l[0],null),kget(env,"res:" + l[0],null)]); if (c && c.ms && c.teams) caches.push(c); if (!s || !Array.isArray(s.events) || !c) continue;
       if (c.t > t) t = c.t;
       for (const x of s.events) {
         const ko = Date.parse(x.e.commence_time); if (!(ko > now && ko < now + D.HORIZON)) continue;
         const cx = contexteMatch(c,x.e.home_team,x.e.away_team,D.nsim); if (cx) out[x.e.id] = cx;
+      }
+    }
+    // coupes : forme (V/N/D) reprise du championnat de l'équipe quand elle y est connue (correspondance stricte, sinon rien). Pas de classement : il ne se compare pas d'une division à l'autre.
+    const tabs = new Map(), trouve = nom => {
+      let best = null, bs = 0.75;
+      caches.forEach(c => Object.keys(c.teams).forEach(id => { const tm = c.teams[id]; if (!tm || !Array.isArray(tm.names)) return; const sc = Math.max(...tm.names.map(n => D.nsim(nom,{name:n,shortName:n}))); if (sc > bs) { bs = sc; best = {c,id}; } }));
+      if (!best) return null;
+      if (!tabs.has(best.c)) tabs.set(best.c,tableau(best.c.ms,best.c.teams));
+      const cx = contexteEquipe(best.c.ms,tabs.get(best.c),best.id); return cx ? {f:cx.f,v:cx.v,n:cx.n,d:cx.d,rang:null,sur:null,j:null,bp:null,bc:null} : null;
+    };
+    for (const cp of COUPES) {
+      const s = await kget(env,"snap:" + cp[0],null); if (!s || !Array.isArray(s.events)) continue;
+      for (const x of s.events) {
+        const ko = Date.parse(x.e.commence_time); if (!(ko > now && ko < now + D.HORIZON)) continue;
+        const h = trouve(x.e.home_team), a = trouve(x.e.away_team); if (h || a) out[x.e.id] = {h,a};
       }
     }
     return json({t,info:"contexte d'affichage : non utilisé dans le pronostic, la fiabilité ni les statistiques",matchs:out});
