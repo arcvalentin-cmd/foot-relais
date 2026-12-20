@@ -1,4 +1,52 @@
 # Liste des fichiers football-data.co.uk à télécharger par le workflow « Données analyste (manuel) ».
 # Format d'une entrée : SAISON CHAMPIONNAT STATUT (ex. : 1718 E0 fige). Voir analyste/outils/verifier-liste.sh.
-# Cette liste ne contient volontairement AUCUNE entrée : le workflow s'arrête au contrôle préalable, sans aucun téléchargement.
-# La remplir demande une décision distincte et explicite de Val.
+# Décision du 20/12/2026 (accord de Val, collecte autorisée après validation des tests préalables) :
+# saisons terminées 2017-18 à 2025-26, 5 championnats, toutes « fige ».
+# Les saisons de validation (2223, 2324) et de test scellé (2425, 2526) sont téléchargées pour être FIGÉES par leur
+# empreinte dès maintenant ; elles ne sont pas lues (ni couverture, ni calcul) avant le gel des avenants A1 et A2.
+# 2026-27 (partielle, fidélité seulement) n'est PAS téléchargée : le test 4, partie 3, reste non exécuté.
+1718 E0 fige
+1718 SP1 fige
+1718 I1 fige
+1718 D1 fige
+1718 F1 fige
+1819 E0 fige
+1819 SP1 fige
+1819 I1 fige
+1819 D1 fige
+1819 F1 fige
+1920 E0 fige
+1920 SP1 fige
+1920 I1 fige
+1920 D1 fige
+1920 F1 fige
+2021 E0 fige
+2021 SP1 fige
+2021 I1 fige
+2021 D1 fige
+2021 F1 fige
+2122 E0 fige
+2122 SP1 fige
+2122 I1 fige
+2122 D1 fige
+2122 F1 fige
+2223 E0 fige
+2223 SP1 fige
+2223 I1 fige
+2223 D1 fige
+2223 F1 fige
+2324 E0 fige
+2324 SP1 fige
+2324 I1 fige
+2324 D1 fige
+2324 F1 fige
+2425 E0 fige
+2425 SP1 fige
+2425 I1 fige
+2425 D1 fige
+2425 F1 fige
+2526 E0 fige
+2526 SP1 fige
+2526 I1 fige
+2526 D1 fige
+2526 F1 fige
