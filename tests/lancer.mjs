@@ -70,7 +70,8 @@ PHOTO.protocole_et_seuils = {FIAB:PR.FIAB,FRAICH:PR.FRAICH,PRONOS_VERSION:PR.PRO
 
 /* ---------- indépendance des modules (lecture du code) ---------- */
 const imports = f => [...readFileSync(join(RACINE,f),"utf8").matchAll(/^import .* from "(.+)";/gm)].map(m => m[1]).sort();
-verif("Pronos IA indépendant du moteur Value : pronos-store.js n'importe que contexte.js et pronos.js",JSON.stringify(imports("pronos-store.js")) === JSON.stringify(["./contexte.js","./pronos.js"]),imports("pronos-store.js").join(", "));
+verif("Pronos IA indépendant du moteur Value : pronos-store.js n'importe que contexte.js, espn.js et pronos.js",JSON.stringify(imports("pronos-store.js")) === JSON.stringify(["./contexte.js","./espn.js","./pronos.js"]),imports("pronos-store.js").join(", "));
+verif("Pronos IA indépendant du moteur Value : espn.js n'importe aucun module",imports("espn.js").length === 0,imports("espn.js").join(", "));
 verif("pronos.js, contexte.js, stats.js et lib.js n'importent rien",["pronos.js","contexte.js","stats.js","lib.js"].every(f => !imports(f).length));
 verif("Aucune route de suppression dans le relais (hors « mes paris » du moteur Value)",(srcW.match(/FOOT\.delete\(/g) || []).length === 1 && !/FOOT\.delete/.test(readFileSync(join(RACINE,"pronos-store.js"),"utf8")));
 

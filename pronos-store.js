@@ -6,6 +6,7 @@
 //   pres:<id>              résultat réel du match (score), écrit une seule fois.
 // D = dépendances fournies par le relais : {LG, HORIZON, fd, nsim}.
 import {contexteMatch, contexteEquipe, tableau} from "./contexte.js";
+import {ESPN_URL, lireScoreboardESPN, joursESPN, rapprocherESPN} from "./espn.js";
 import {pronostiquer, enregistrement, metaPron, cleStockage, lireCle, versionRetenue, issue, issueMarche, fraicheur, FRAICH, MARCHES, NIVEAUX, PRONOS_VERSION, FIAB, STATUT_FIABILITE} from "./pronos.js";
 
 const MAX_PAR_PASSE = 12, DELAI_MAX = 7*864e5, DELAI_RES = 100*60e3;     // DELAI_MAX : au-delà de 7 jours sans résultat on ne réessaie plus (match reporté…), signalé par l'audit ; DELAI_RES : 1re recherche du résultat 100 min après le coup d'envoi (la source ne renvoie que les matchs « terminés »), puis à chaque passage
@@ -128,19 +129,60 @@ export function score90Ninjas(x){
   else return null;
   return {gh,ga,mode:x.decided_in,final:x.home_score + "-" + x.away_score};
 }
+/* Rotation équitable (20/12/2026) : l'ordre des matchs en attente dépend des clés KV (identifiants The Odds API, ordre arbitraire mais fixe),
+   donc l'ancien « 2 premières coupes / 4 premières dates » pouvait écarter durablement une coupe ou une date. Désormais :
+   - pour chaque coupe en attente, ses dates utiles sont triées chronologiquement et découpées en lots de 4 au plus ;
+   - tous les lots (coupe, dates) sont rangés dans un ordre fixe (code de coupe, puis date) ;
+   - chaque passage traite 2 lots, à partir d'une position qui avance de 2 lots par heure → chaque lot est traité au moins une fois toutes les ⌈lots/2⌉ heures ;
+   - plafond dur : MAX_REQ_COUPES = 8 requêtes par passage (identique à l'ancien maximum 2 coupes × 4 dates). Aucune écriture KV ajoutée. */
+export const MAX_REQ_COUPES = 8, LOTS_PAR_PASSE = 2, JOURS_PAR_LOT = 4;
+export function choisirLots(joursParCoupe,now){
+  const lots = [];
+  Object.keys(joursParCoupe).sort().forEach(code => {
+    const J = [...new Set(joursParCoupe[code])].sort();
+    for (let i = 0; i < J.length; i += JOURS_PAR_LOT) lots.push({code, jours:J.slice(i,i + JOURS_PAR_LOT)});
+  });
+  if (lots.length <= LOTS_PAR_PASSE) return lots;
+  const k = (Math.floor(now / 3600e3) * LOTS_PAR_PASSE) % lots.length, out = [];
+  for (let i = 0; i < LOTS_PAR_PASSE; i++) out.push(lots[(k + i) % lots.length]);
+  return out;
+}
 async function resoudreCoupes(env,D,pend,now,run){
-  if (!pend.length || !env.NINJAS_KEY) return 0;
-  const jour = t => new Date(t).toISOString().slice(0,10); let n = 0;
-  for (const code of [...new Set(pend.map(m => m.lc))].slice(0,2)) {
-    const cp = COUPES.filter(c => c[0] === code)[0]; if (!cp) continue;
-    const mine = pend.filter(m => m.lc === code), jours = new Set();
-    mine.forEach(m => { const t = Date.parse(m.ko); jours.add(jour(t)); jours.add(jour(t + 864e5)); });
+  if (!pend.length) return 0;
+  const jour = t => new Date(t).toISOString().slice(0,10); let n = 0, req = 0;
+  const joursParCoupe = {};
+  for (const m of pend) {
+    if (!COUPES.some(c => c[0] === m.lc)) continue;
+    if (m.lc !== "XCDF" && !env.NINJAS_KEY) continue;          // sans clé API Ninjas, seules les coupes servies par ESPN sont traitées
+    const t = Date.parse(m.ko), J = joursParCoupe[m.lc] || (joursParCoupe[m.lc] = []);
+    if (m.lc === "XCDF") J.push(...joursESPN(m.ko)); else J.push(jour(t),jour(t + 864e5));
+  }
+  for (const lot of choisirLots(joursParCoupe,now)) {
+    const code = lot.code, cp = COUPES.filter(c => c[0] === code)[0];
+    const mine = pend.filter(m => m.lc === code), pris = new Set();
+    if (code === "XCDF") {                     // Coupe de France : ESPN uniquement (API Ninjas ne couvre pas les 32es, constaté du 18 au 20/12/2026)
+      const acceptes = new Map();
+      for (const d of lot.jours) {
+        if (req >= MAX_REQ_COUPES) break; req++;
+        try { const r = await fetch(ESPN_URL + "?dates=" + d); const j = r.ok ? await r.json() : null;
+          lireScoreboardESPN(j).acceptes.forEach(x => { if (x.id) acceptes.set(x.id,x); }); } catch(e) {}
+      }
+      for (const m of mine) {
+        const best = rapprocherESPN(m,[...acceptes.values()],D.nsim,pris); if (!best) continue;
+        if (best.mode !== "regulation" && issue(best.gh,best.ga) !== "D") continue;      // garde-fou : tirs au but / prolongation → toujours nul
+        pris.add(best.id);
+        const v = {gh:best.gh,ga:best.ga,k:issue(best.gh,best.ga),score:best.gh + "-" + best.ga,t:now,src:"espn",mode:best.mode,final:best.final,espn:best.id};
+        if (best.tab) v.tab = best.tab;
+        if (await putSiAbsent(env,"pres:" + m.id,v,v,run)) n++;
+      }
+      continue;
+    }
     const vus = new Map();
-    for (const d of [...jours].slice(0,4)) {
+    for (const d of lot.jours) {
+      if (req >= MAX_REQ_COUPES) break; req++;
       try { const r = await fetch(NJ_URL + "?league=" + cp[3] + "&date=" + d + "&status=final",{headers:{"X-Api-Key":env.NINJAS_KEY}});
         const j = r.ok ? await r.json() : null; if (Array.isArray(j)) j.forEach(x => { if (x && x.game_id) vus.set(x.game_id,x); }); } catch(e) {}
     }
-    const pris = new Set();
     for (const m of mine) {
       let best = null, bs = 0.4;
       vus.forEach(x => {

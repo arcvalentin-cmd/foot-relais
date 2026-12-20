@@ -52,7 +52,9 @@ export const COUPES_T = {
   soccer_france_coupe_de_france: [
     {id:"cdf-psg-lemans", ko:h(50), dom:"Paris Saint Germain", ext:"Le Mans", cas:"coupe : équipe de L1 contre équipe de division inférieure (sans forme connue)",
      bk:[P([1.18,7.50,15.0]),b("betclic_fr",[1.15,7.0,13.0],10),b("winamax_fr",[1.16,6.8,13.5],10),b("unibet_fr",[1.15,7.0,12.5],10),b("pmu_fr",[1.14,7.0,13.0],10)],
-     nj:{status:"final",decided_in:"penalties",home_score:1,away_score:1,period_scores:{home:[1,0,0,0],away:[0,1,0,0]},penalty_scores:{home:4,away:3}}},
+     nj:{status:"final",decided_in:"penalties",home_score:1,away_score:1,period_scores:{home:[1,0,0,0],away:[0,1,0,0]},penalty_scores:{home:4,away:3}},
+     // depuis le 20/12/2026, la Coupe de France est résolue par ESPN : même match, même issue (1-1, tirs au but 4-3), au format ESPN réel
+     espn:{statut:"STATUS_FINAL_PEN",periode:5,score:[1,1],tab:[4,3],buts:[["h","23'",1380],["a","61'",3660]]}},
     {id:"cdf-lens-aub", ko:h(52), dom:"RC Lens", ext:"Aubagne", cas:"coupe sans bookmaker français → listé « sans cotes », aucun pronostic",
      bk:[P([1.25,6.0,11.0])]}
   ],
@@ -128,6 +130,18 @@ export function routeur(url,opts,J){
       return {json:{matches:q.get("status") === "FINISHED" ? fin : fin}};
     }
     return {json:{matches:[]}};
+  }
+  if (url.host === "site.api.espn.com" && p === "/apis/site/v2/sports/soccer/fra.coupe_de_france/scoreboard") {
+    const jour = q.get("dates"), L = COUPES_T.soccer_france_coupe_de_france || [];
+    const ny = t => new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t)).replace(/-/g,"");
+    return {json:{events:L.filter(e => e.espn && ny(e.ko) === jour && Date.parse(e.ko) + 3*3600e3 < H.t).map(e => {
+      const X = e.espn, eq = s2 => s2 === "h" ? "t1" : "t2", tirs = [];
+      for (let i = 0; i < X.tab[0] + X.tab[1]; i++) tirs.push({team:{id:i < X.tab[0] ? "t1" : "t2"},clock:{value:5500 + i,displayValue:"92'"},scoreValue:1,scoringPlay:true,shootout:true,ownGoal:false,type:{text:"Penalty - Scored"}});
+      return {id:"espn-" + e.id,date:e.ko,competitions:[{id:"espn-" + e.id,date:e.ko,format:{regulation:{periods:2}},
+        status:{period:X.periode,type:{name:X.statut,state:"post",completed:true}},
+        competitors:[{id:"t1",homeAway:"home",score:String(X.score[0]),shootoutScore:X.tab[0],team:{displayName:e.dom}},{id:"t2",homeAway:"away",score:String(X.score[1]),shootoutScore:X.tab[1],team:{displayName:e.ext}}],
+        details:X.buts.map(b2 => ({team:{id:eq(b2[0])},clock:{value:b2[2],displayValue:b2[1]},scoreValue:1,scoringPlay:true,shootout:false,ownGoal:false,type:{text:"Goal"}})).concat(tirs)}]};
+    })}};
   }
   if (url.host === "api.api-ninjas.com" && p === "/v1/soccermatches") {
     const sport = NJ_LIGUE[q.get("league")]; const L = sport ? (COUPES_T[sport] || []) : [];

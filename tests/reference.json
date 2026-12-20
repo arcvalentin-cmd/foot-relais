@@ -2781,14 +2781,16 @@
     "t": 1797163200000
    },
    "cdf-psg-lemans": {
+    "espn": "espn-cdf-psg-lemans",
     "final": "1-1",
     "ga": 1,
     "gh": 1,
     "k": "D",
     "mode": "penalties",
     "score": "1-1",
-    "src": "api-ninjas",
-    "t": 1797674400000
+    "src": "espn",
+    "t": 1797674400000,
+    "tab": "4-3"
    },
    "fl1-asm-losc": {
     "ga": 2,
@@ -3842,7 +3844,7 @@
  ],
  "reseau": {
   "appels": {
-   "api.api-ninjas.com/v1/soccermatches": 4,
+   "api.api-ninjas.com/v1/soccermatches": 2,
    "api.football-data.org/v4/competitions/FL1/matches": 4,
    "api.the-odds-api.com/v4/sports": 15,
    "api.the-odds-api.com/v4/sports/soccer_epl/events": 3,
@@ -3856,7 +3858,8 @@
    "api.the-odds-api.com/v4/sports/soccer_spain_copa_del_rey/events": 3,
    "api.the-odds-api.com/v4/sports/soccer_spain_copa_del_rey/odds/": 1,
    "api.the-odds-api.com/v4/sports/soccer_spain_la_liga/events": 3,
-   "api.the-odds-api.com/v4/sports/soccer_uefa_champs_league/events": 3
+   "api.the-odds-api.com/v4/sports/soccer_uefa_champs_league/events": 3,
+   "site.api.espn.com/apis/site/v2/sports/soccer/fra.coupe_de_france/scoreboard": 1
   },
   "credits_odds": 4
  },
