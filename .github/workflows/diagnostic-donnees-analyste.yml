@@ -1,6 +1,7 @@
 name: Diagnostic données analyste (lecture seule)
 # Diagnostic ponctuel : pourquoi le workflow « Données analyste » a refusé l'en-tête des 45 fichiers (run 50691434279).
 # Ne conserve rien, n'enregistre rien (permissions en lecture), ne touche ni au relais ni aux données.
+# 1er essai (run 50691581576) : 302 de www.football-data.co.uk vers football-data.co.uk, corps vide.
 # Un seul fichier, de la saison de démarrage 2017-18 (aucune saison de validation ni de test).
 on: workflow_dispatch
 permissions:
@@ -13,7 +14,7 @@ jobs:
       - name: Requête identique au workflow, puis description des premiers octets
         run: |
           set -uo pipefail
-          U="https://www.football-data.co.uk/mmz4281/1718/E0.csv"; T=$(mktemp)
+          U="https://football-data.co.uk/mmz4281/1718/E0.csv"   # 2e essai : adresse vers laquelle le site redirige (sans www); T=$(mktemp)
           curl -sS --retry 3 --max-time 60 -D entetes.txt -o "$T" -w 'code=%{http_code} type=%{content_type} taille=%{size_download} url_finale=%{url_effective}\n' "$U"
           echo "--- en-têtes HTTP"; cat entetes.txt
           echo "--- 64 premiers octets (od)"; head -c 64 "$T" | od -c | head -8
