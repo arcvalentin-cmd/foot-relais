@@ -14,7 +14,8 @@ jobs:
       - name: Requête identique au workflow, puis description des premiers octets
         run: |
           set -uo pipefail
-          U="https://football-data.co.uk/mmz4281/1718/E0.csv"   # 2e essai : adresse vers laquelle le site redirige (sans www); T=$(mktemp)
+          # 2e essai : adresse vers laquelle le site redirige (sans www)
+          U="https://football-data.co.uk/mmz4281/1718/E0.csv"; T=$(mktemp)
           curl -sS --retry 3 --max-time 60 -D entetes.txt -o "$T" -w 'code=%{http_code} type=%{content_type} taille=%{size_download} url_finale=%{url_effective}\n' "$U"
           echo "--- en-têtes HTTP"; cat entetes.txt
           echo "--- 64 premiers octets (od)"; head -c 64 "$T" | od -c | head -8
